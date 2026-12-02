@@ -1,15 +1,15 @@
 // ==================== 應用版本：頁尾顯示用 ====================
 // 每次 push / 發佈前請手動遞增，方便確認線上是否已更新。
 // 單一來源：index.html 頁尾由 app.js 讀取此處渲染。
-const APP_VERSION = 'v1.5.2';
-const APP_BUILD_DATE = '2026-11-02';
+const APP_VERSION = 'v1.5.3';
+const APP_BUILD_DATE = '2026-12-02';
 
 // ==================== 配置文件：店鋪和Safety Stock參數 ====================
 // 此文件存儲所有的店鋪名單和Safety Stock參數配置
 // 根據 Safety Stocks Calculation 1.xlsx 重新設計
 
-// 店鋪配置 - 完整的 94 間店鋪清單
-// 資料版本：2026-11-02（依 stores-template.csv 更新：新增 HA47 柴灣新翠2，93→94 間；SpecialAttention = CSV 的「需特別關注」欄位）
+// 店鋪配置 - 完整的 95 間店鋪清單
+// 資料版本：2026-12-02（依 stores-template.csv 更新：新增 HA48 金鐘廊、HBB4 金馬倫2，刪除 HA21 柴灣新翠，HA47 加入需特別關注；94→95 間；SpecialAttention = CSV 的「需特別關注」欄位）
 const STORES_CONFIG = {
     stores: [
         // Ivy - 16間
@@ -33,7 +33,6 @@ const STORES_CONFIG = {
         // Queenie - 17間
         { Site: "HA19", Shop: "康山", Regional: "HK", Class: "C", Class2: "C2", Size: "S", OM: "Queenie", Type: "L", SpecialAttention: true },
         { Site: "HA20", Shop: "新香港仔", Regional: "HK", Class: "C", Class2: "C1", Size: "M", OM: "Queenie", Type: "L" },
-        { Site: "HA21", Shop: "柴灣新翠", Regional: "HK", Class: "C", Class2: "C1", Size: "S", OM: "Queenie", Type: "L", SpecialAttention: true },
         { Site: "HA32", Shop: "皇室堡", Regional: "HK", Class: "B", Class2: "B2", Size: "L", OM: "Queenie", Type: "T" },
         { Site: "HA33", Shop: "羅素街8號", Regional: "HK", Class: "B", Class2: "B2", Size: "S", OM: "Queenie", Type: "T", SpecialAttention: true },
         { Site: "HA37", Shop: "新信德", Regional: "HK", Class: "C", Class2: "C2", Size: "XS", OM: "Queenie", Type: "T", SpecialAttention: true },
@@ -42,19 +41,21 @@ const STORES_CONFIG = {
         { Site: "HA44", Shop: "黃竹坑", Regional: "HK", Class: "C", Class2: "C2", Size: "M", OM: "Queenie", Type: "M" },
         { Site: "HA45", Shop: "合和商場", Regional: "HK", Class: "C", Class2: "C1", Size: "L", OM: "Queenie", Type: "T" },
         { Site: "HA46", Shop: "莊士敦道2", Regional: "HK", Class: "B", Class2: "B2", Size: "S", OM: "Queenie", Type: "M" },
-        { Site: "HA47", Shop: "柴灣新翠2", Regional: "HK", Class: "C", Class2: "C2", Size: "S", OM: "Queenie", Type: "L" },
+        { Site: "HA47", Shop: "柴灣新翠2", Regional: "HK", Class: "C", Class2: "C2", Size: "S", OM: "Queenie", Type: "L", SpecialAttention: true },
+        { Site: "HA48", Shop: "金鐘廊", Regional: "HK", Class: "C", Class2: "C1", Size: "M", OM: "Queenie", Type: "M" },
         { Site: "HC13", Shop: "沙田中心", Regional: "HK", Class: "C", Class2: "C2", Size: "S", OM: "Queenie", Type: "M", SpecialAttention: true },
         { Site: "HC27", Shop: "大埔超級城", Regional: "HK", Class: "C", Class2: "C1", Size: "M", OM: "Queenie", Type: "L" },
         { Site: "HC33", Shop: "太和", Regional: "HK", Class: "C", Class2: "C2", Size: "M", OM: "Queenie", Type: "L" },
         { Site: "HC60", Shop: "新大埔新達", Regional: "HK", Class: "C", Class2: "C2", Size: "M", OM: "Queenie", Type: "L" },
         { Site: "HC66", Shop: "新沙田", Regional: "HK", Class: "B", Class2: "B2", Size: "M", OM: "Queenie", Type: "M" },
 
-        // Candy - 13間
+        // Candy - 14間
         { Site: "HA40", Shop: "新山頂", Regional: "HK", Class: "C", Class2: "C1", Size: "S", OM: "Candy", Type: "T" },
         { Site: "HB25", Shop: "奧海城", Regional: "HK", Class: "C", Class2: "C1", Size: "M", OM: "Candy", Type: "L" },
         { Site: "HB38", Shop: "新港", Regional: "HK", Class: "B", Class2: "B2", Size: "M", OM: "Candy", Type: "T" },
         { Site: "HB98", Shop: "星光行2", Regional: "HK", Class: "A", Class2: "A2", Size: "M", OM: "Candy", Type: "T" },
         { Site: "HBA4", Shop: "中港城2", Regional: "HK", Class: "B", Class2: "B1", Size: "M", OM: "Candy", Type: "T" },
+        { Site: "HBB4", Shop: "金馬倫2", Regional: "HK", Class: "B", Class2: "B2", Size: "M", OM: "Candy", Type: "T" },
         { Site: "HC05", Shop: "上水", Regional: "HK", Class: "B", Class2: "B1", Size: "M", OM: "Candy", Type: "T" },
         { Site: "HC26", Shop: "沙田第一城", Regional: "HK", Class: "C", Class2: "C2", Size: "M", OM: "Candy", Type: "L" },
         { Site: "HC42", Shop: "上水新都2", Regional: "HK", Class: "C", Class2: "C1", Size: "M", OM: "Candy", Type: "T" },

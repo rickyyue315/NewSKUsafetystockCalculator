@@ -5,6 +5,18 @@
 格式基於 [Keep a Changelog](https://keepachangelog.com/)，
 項目遵循 [語義化版本](https://semver.org/)。
 
+## [1.5.3] - 2026-12-02
+
+### 變更
+
+- 依 `stores-template.csv` 更新店鋪主檔（95 間：香港 86、澳門 9）：
+  - 新增 HA48 金鐘廊（HK、C／C1、M、Queenie、Type M）。
+  - 新增 HBB4 金馬倫2（HK、B／B2、M、Candy、Type T）。
+  - 刪除 HA21 柴灣新翠（已由 HA47 柴灣新翠2 取代）。
+  - HA47 柴灣新翠2 加上「需特別關注」標記。
+- OM 分佈：Ivy 16、Queenie 17、Candy 14（13→14）、Violet 9、Hippo 16、Eva 14、Windy 9。
+- 因店鋪名單變更，瀏覽器 `localStorage` 的舊資料會在載入時自動以 `config.js` 覆蓋（欄位指紋比對），並依原選擇同步更新。
+
 ## [1.5.2] - 2026-11-02
 
 ### 變更
