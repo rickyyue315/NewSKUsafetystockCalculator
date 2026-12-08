@@ -85,7 +85,7 @@
         </div>
 
         <main>
-        <!-- ===== 分頁：簡易計算（傻仔模式 - 預設）===== -->
+        <!-- ===== 分頁：簡易計算（簡易模式 - 預設）===== -->
         <div class="tab-panel active" id="tab-easy">
             <div class="ez-wrapper">
                 <!-- 步驟 1：基本資料輸入 -->
@@ -238,6 +238,66 @@
                     </div>
                 </section>
 
+                <!-- 選填：配貨偏重設定（預設放首位） -->
+                <section class="ez-card ez-bias-card">
+                    <div class="ez-step-header ez-bias-header">
+                        <span class="ez-step-badge ez-step-badge-opt">⚖</span>
+                        <div class="ez-bias-header-text">
+                            <h2 class="ez-step-title">配貨偏重設定 <span class="ez-optional-tag">選填｜可多選疊加</span></h2>
+                            <p class="ez-step-desc">預設按標準比例分配；如需將更多配額集中予特定舖類、客源或面積（例如偏重 A 級及遊客區），點選下方項目即可即時調整</p>
+                        </div>
+                        <div class="ez-bias-strength" role="group" aria-label="偏重幅度">
+                            <span class="ez-quick-label">偏重幅度：</span>
+                            <button type="button" class="ez-strength-btn active" data-ez-strength="1.4">標準 (+40%)</button>
+                            <button type="button" class="ez-strength-btn" data-ez-strength="1.75">明顯 (+75%)</button>
+                        </div>
+                    </div>
+
+                    <div class="ez-bias-rows">
+                        <!-- 首位：預設標準 -->
+                        <div class="ez-bias-row">
+                            <span class="ez-bias-label">預設模式：</span>
+                            <button type="button" class="ez-bias-btn ez-bias-default active" id="ezBiasDefaultBtn">⭐ 預設標準（均衡配貨）</button>
+                            <span class="ez-bias-status" id="ezBiasStatusText">目前使用標準比例（無額外偏重）</span>
+                        </div>
+
+                        <!-- 按舖類偏重 -->
+                        <div class="ez-bias-row">
+                            <span class="ez-bias-label">按舖類偏重：</span>
+                            <button type="button" class="ez-bias-btn" data-bias-dim="class" data-bias-val="A">偏重 A 級</button>
+                            <button type="button" class="ez-bias-btn" data-bias-dim="class" data-bias-val="B">偏重 B 級</button>
+                            <button type="button" class="ez-bias-btn" data-bias-dim="class" data-bias-val="C">偏重 C 級</button>
+                            <button type="button" class="ez-bias-btn" data-bias-dim="class" data-bias-val="D">偏重 D 級</button>
+                        </div>
+
+                        <!-- 按客源類別偏重 -->
+                        <div class="ez-bias-row">
+                            <span class="ez-bias-label">按客源偏重：</span>
+                            <button type="button" class="ez-bias-btn" data-bias-dim="type" data-bias-val="T">🧳 偏重遊客區 (T)</button>
+                            <button type="button" class="ez-bias-btn" data-bias-dim="type" data-bias-val="M">🔀 偏重混合型 (M)</button>
+                            <button type="button" class="ez-bias-btn" data-bias-dim="type" data-bias-val="L">🏠 偏重本地民生 (L)</button>
+                        </div>
+
+                        <!-- 按面積偏重 -->
+                        <div class="ez-bias-row">
+                            <span class="ez-bias-label">按面積偏重：</span>
+                            <button type="button" class="ez-bias-btn" data-bias-dim="size" data-bias-val="XL">偏重 XL 店</button>
+                            <button type="button" class="ez-bias-btn" data-bias-dim="size" data-bias-val="L">偏重 L 店</button>
+                            <button type="button" class="ez-bias-btn" data-bias-dim="size" data-bias-val="M">偏重 M 店</button>
+                            <button type="button" class="ez-bias-btn" data-bias-dim="size" data-bias-val="S">偏重 S 店</button>
+                            <button type="button" class="ez-bias-btn" data-bias-dim="size" data-bias-val="XS">偏重 XS 店</button>
+                        </div>
+                    </div>
+
+                    <!-- 即時配貨佔比預覽條 -->
+                    <div class="ez-ratio-preview" id="ezRatioPreview">
+                        <span class="ez-ratio-title">📊 目前理論佔比：</span>
+                        <span id="ezRatioClassText">A — · B — · C — · D —</span>
+                        <span class="ez-ratio-sep">|</span>
+                        <span id="ezRatioTypeText">遊客 T — · 混合 M — · 本地 L —</span>
+                    </div>
+                </section>
+
                 <!-- 步驟 4：結果摘要與匯出 / 剪貼 -->
                 <section class="ez-card ez-result-card">
                     <div class="ez-result-header">
@@ -265,8 +325,12 @@
                         </div>
                     </div>
 
-                    <div class="ez-compliance-note">
-                        ⚠️ 內部測試中，請核對數值；更改 Safety Stock 須於 <strong>X:/to RP team</strong> 填寫申請表。Excel 欄位順序：<strong>SKU → Site Code → Safety Qty → 店舖名稱 → 類別 → Class → RF/ND</strong>（方便直接剪貼，RF 排前、ND 排後）。
+                    <div class="ez-compliance-note" role="alert">
+                        <div class="ez-compliance-badge">⚠️ 重要提示 · 內部測試中</div>
+                        <div class="ez-compliance-body">
+                            <p class="ez-compliance-main">此工具<strong>僅供協助計算，並非直接申請！</strong>請先核對所有數值；Buyer 如需更改 Safety Stock，<strong>必須於 <span class="ez-compliance-path">X:/to RP team</span> 填寫並提交申請表</strong>。</p>
+                            <p class="ez-compliance-sub">Excel 欄位順序：<strong>SKU → Site Code → Safety Qty → 店舖名稱 → 類別 → Class → RF/ND</strong>（RF 排前方便剪貼，ND 排後作提示）。</p>
+                        </div>
                     </div>
 
                     <!-- 表格過濾列 -->
@@ -985,6 +1049,26 @@ MA01,澳門廣場,MO,B,,M,,
             <p>New SKU Safety (Replenishment) Stock Calculator (2026) – SCT · RP Team (Based on a concept by CMPD-Natalie Wong)</p>
             <p class="app-version"><span id="appVersion">v1.5.2</span><span class="version-sep"> | </span><span id="appBuildDate">2026-11-02</span></p>
         </footer>
+    </div>
+
+    <!-- 匯出 Excel 前重要合規提示視窗 -->
+    <div class="ez-modal-backdrop" id="ezExportNoticeModal" style="display:none;" role="dialog" aria-modal="true" aria-labelledby="ezExportNoticeTitle">
+        <div class="ez-modal-card">
+            <div class="ez-modal-header">
+                <span class="ez-modal-icon">⚠️</span>
+                <h3 id="ezExportNoticeTitle">重要提示：此工具並非直接申請</h3>
+            </div>
+            <div class="ez-modal-body">
+                <p class="ez-modal-lead">本工具<strong>僅協助計算 Safety Stock</strong>，匯出 Excel <strong>不會</strong>自動更新系統或向 RP Team 提交申請。</p>
+                <div class="ez-modal-highlight">
+                    請 Buyer 核對數值後，務必前往 <span class="ez-compliance-path">X:/to RP team</span> 填寫並提交正式申請表。
+                </div>
+            </div>
+            <div class="ez-modal-actions">
+                <button type="button" class="btn btn-secondary" id="ezExportNoticeCancel">取消</button>
+                <button type="button" class="btn btn-apply ez-action-primary" id="ezExportNoticeConfirm">✅ 我明白，繼續匯出 Excel</button>
+            </div>
+        </div>
     </div>
 
     <!-- 回到頂部浮動按鈕：與主題按鍵同款圓形模式，捲動離開頂部才顯示 -->

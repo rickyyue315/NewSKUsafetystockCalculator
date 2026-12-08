@@ -88,6 +88,12 @@ class SafetyStockCalculator {
         this.ezTargetQty = 0;
         this.ezDays = 7;
         this.ezExcludedSites = new Set();
+        this.ezBias = {
+            class: new Set(),
+            type: new Set(),
+            size: new Set(),
+            strength: 1.4
+        };
         this.ezManualOverrides = {};
         this.ezStatusFilter = 'all';
         this.ezSearchText = '';
@@ -5844,7 +5850,7 @@ class SafetyStockCalculator {
         return aoa;
     }
 
-    // ==================== 簡易計算模式 (Easy Mode / 傻仔式介面) ====================
+    // ==================== 簡易計算模式 (Easy Mode / 簡易式介面) ====================
 
     initEasyMode() {
         this.ezLoadState();
@@ -5876,7 +5882,13 @@ class SafetyStockCalculator {
                 sku: this.ezSku,
                 targetQty: this.ezTargetQty,
                 days: this.ezDays,
-                excluded: Array.from(this.ezExcludedSites)
+                excluded: Array.from(this.ezExcludedSites),
+                bias: {
+                    class: Array.from(this.ezBias.class),
+                    type: Array.from(this.ezBias.type),
+                    size: Array.from(this.ezBias.size),
+                    strength: this.ezBias.strength
+                }
             };
             localStorage.setItem('safetyStock_easyMode_v1', JSON.stringify(payload));
         } catch (e) {}
@@ -5894,6 +5906,12 @@ class SafetyStockCalculator {
             if (Array.isArray(data.excluded)) {
                 const validSites = new Set(this.stores.map(s => s.Site));
                 this.ezExcludedSites = new Set(data.excluded.filter(site => validSites.has(site)));
+            }
+            if (data.bias && typeof data.bias === 'object') {
+                if (Array.isArray(data.bias.class)) this.ezBias.class = new Set(data.bias.class.filter(v => ['A', 'B', 'C', 'D'].includes(v)));
+                if (Array.isArray(data.bias.type)) this.ezBias.type = new Set(data.bias.type.filter(v => ['T', 'M', 'L'].includes(v)));
+                if (Array.isArray(data.bias.size)) this.ezBias.size = new Set(data.bias.size.filter(v => ['XL', 'L', 'M', 'S', 'XS'].includes(v)));
+                if ([1.4, 1.75].includes(Number(data.bias.strength))) this.ezBias.strength = Number(data.bias.strength);
             }
         } catch (e) {}
     }
@@ -5916,6 +5934,7 @@ class SafetyStockCalculator {
         const customWrap = document.getElementById('ezCustomDaysWrap');
         if (customInput) customInput.value = isPreset ? '' : String(this.ezDays);
         if (customWrap) customWrap.classList.toggle('active', !isPreset);
+        this.ezRenderBiasUI();
     }
 
     ezPopulateOmSelect() {
@@ -6109,6 +6128,40 @@ class SafetyStockCalculator {
             this.ezRenderPickerGrid();
         });
 
+        // 選填：配貨偏重設定（預設放首位）
+        document.getElementById('ezBiasDefaultBtn')?.addEventListener('click', () => {
+            this.ezBias.class.clear();
+            this.ezBias.type.clear();
+            this.ezBias.size.clear();
+            this.ezSaveState();
+            this.ezRenderBiasUI();
+            this.ezRecalculate();
+        });
+
+        document.querySelectorAll('[data-bias-dim]').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const dim = btn.dataset.biasDim;
+                const val = btn.dataset.biasVal;
+                if (!dim || !val || !this.ezBias[dim]) return;
+                if (this.ezBias[dim].has(val)) this.ezBias[dim].delete(val);
+                else this.ezBias[dim].add(val);
+                this.ezSaveState();
+                this.ezRenderBiasUI();
+                this.ezRecalculate();
+            });
+        });
+
+        document.querySelectorAll('[data-ez-strength]').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const strength = parseFloat(btn.dataset.ezStrength);
+                if (!Number.isFinite(strength) || strength <= 1) return;
+                this.ezBias.strength = strength;
+                this.ezSaveState();
+                this.ezRenderBiasUI();
+                this.ezRecalculate();
+            });
+        });
+
         // Step 4: 篩選分頁、搜尋、重設手動值、複製與匯出 Excel
         document.querySelectorAll('#ezStatusFilterTabs .ez-ftab').forEach(btn => {
             btn.addEventListener('click', () => {
@@ -6143,7 +6196,15 @@ class SafetyStockCalculator {
         });
 
         document.getElementById('ezCopyBtn')?.addEventListener('click', () => this.ezCopyRfColumns());
-        document.getElementById('ezExportExcelBtn')?.addEventListener('click', () => this.ezExportExcel());
+        document.getElementById('ezExportExcelBtn')?.addEventListener('click', () => this.ezPromptAndExportExcel());
+        document.getElementById('ezExportNoticeCancel')?.addEventListener('click', () => this.ezCloseExportModal());
+        document.getElementById('ezExportNoticeConfirm')?.addEventListener('click', () => {
+            this.ezCloseExportModal();
+            this.ezExportExcel();
+        });
+        document.getElementById('ezExportNoticeModal')?.addEventListener('click', (e) => {
+            if (e.target.id === 'ezExportNoticeModal') this.ezCloseExportModal();
+        });
     }
 
     ezRenderAutocomplete(query) {
@@ -6408,6 +6469,99 @@ class SafetyStockCalculator {
         return scaledMatrix;
     }
 
+    ezHasAnyBias() {
+        return this.ezBias.class.size > 0 || this.ezBias.type.size > 0 || this.ezBias.size.size > 0;
+    }
+
+    ezGetBiasSummaryText() {
+        if (!this.ezHasAnyBias()) return '預設標準（均衡配貨）';
+        const parts = [];
+        if (this.ezBias.class.size > 0) parts.push(`舖類：${Array.from(this.ezBias.class).join('/')}`);
+        if (this.ezBias.type.size > 0) {
+            const typeMap = { T: '遊客(T)', M: '混合(M)', L: '本地(L)' };
+            parts.push(`客源：${Array.from(this.ezBias.type).map(t => typeMap[t] || t).join('/')}`);
+        }
+        if (this.ezBias.size.size > 0) parts.push(`面積：${Array.from(this.ezBias.size).join('/')}`);
+        const pct = Math.round((this.ezBias.strength - 1) * 100);
+        return `偏重 ${parts.join(' ＋ ')}（+${pct}%）`;
+    }
+
+    ezRenderBiasUI() {
+        const hasBias = this.ezHasAnyBias();
+        const defaultBtn = document.getElementById('ezBiasDefaultBtn');
+        if (defaultBtn) defaultBtn.classList.toggle('active', !hasBias);
+
+        document.querySelectorAll('[data-bias-dim]').forEach(btn => {
+            const dim = btn.dataset.biasDim;
+            const val = btn.dataset.biasVal;
+            const active = Boolean(dim && val && this.ezBias[dim]?.has(val));
+            btn.classList.toggle('active', active);
+        });
+
+        document.querySelectorAll('[data-ez-strength]').forEach(btn => {
+            const val = parseFloat(btn.dataset.ezStrength);
+            btn.classList.toggle('active', Math.abs(val - this.ezBias.strength) < 0.01);
+        });
+
+        const statusEl = document.getElementById('ezBiasStatusText');
+        if (statusEl) {
+            statusEl.textContent = hasBias ? `已套用：${this.ezGetBiasSummaryText()}` : '目前使用標準比例（無額外偏重）';
+        }
+    }
+
+    ezBuildBiasedMatrix(baseMatrix) {
+        if (!this.ezHasAnyBias()) return baseMatrix;
+        const boost = this.ezBias.strength || 1.4;
+        const regions = ['HK', 'MO'];
+        const categories = ['A', 'B', 'C', 'D'];
+        const types = ['T', 'M', 'L'];
+        const sizes = ['XL', 'L', 'M', 'S', 'XS'];
+        const result = {};
+        regions.forEach(region => {
+            result[region] = {};
+            categories.forEach(cat => {
+                result[region][cat] = {};
+                const classMul = this.ezBias.class.has(cat) ? boost : 1;
+                types.forEach(type => {
+                    result[region][cat][type] = {};
+                    const typeMul = this.ezBias.type.has(type) ? boost : 1;
+                    sizes.forEach(size => {
+                        const sizeMul = this.ezBias.size.has(size) ? boost : 1;
+                        const baseVal = baseMatrix?.[region]?.[cat]?.[type]?.[size] ?? 0;
+                        result[region][cat][type][size] = baseVal * classMul * typeMul * sizeMul;
+                    });
+                });
+            });
+        });
+        return result;
+    }
+
+    ezUpdateRatioPreview(effectiveMatrix, activeStores) {
+        const classEl = document.getElementById('ezRatioClassText');
+        const typeEl = document.getElementById('ezRatioTypeText');
+        if (!classEl && !typeEl) return;
+
+        const byClass = { A: 0, B: 0, C: 0, D: 0 };
+        const byType = { T: 0, M: 0, L: 0 };
+        let total = 0;
+
+        activeStores.forEach(store => {
+            const t = store.Type || 'M';
+            const w = effectiveMatrix?.[store.Regional]?.[store.Class]?.[t]?.[store.Size] ?? 0;
+            total += w;
+            if (byClass[store.Class] !== undefined) byClass[store.Class] += w;
+            if (byType[t] !== undefined) byType[t] += w;
+        });
+
+        const pct = (v) => total > 0 ? `${(v / total * 100).toFixed(1)}%` : '0%';
+        if (classEl) {
+            classEl.textContent = `舖類：A ${pct(byClass.A)} · B ${pct(byClass.B)} · C ${pct(byClass.C)} · D ${pct(byClass.D)}`;
+        }
+        if (typeEl) {
+            typeEl.textContent = `客源：遊客 T ${pct(byType.T)} · 混合 M ${pct(byType.M)} · 本地 L ${pct(byType.L)}`;
+        }
+    }
+
     ezRecalculate() {
         const targetQty = this.ezTargetQty || 0;
         const days = this.ezDays || 7;
@@ -6424,8 +6578,10 @@ class SafetyStockCalculator {
         const baseMatrix = (this.safetyStockMatrix && this.safetyStockMatrix.HK)
             ? this.safetyStockMatrix
             : SAFETY_STOCK_MATRIX;
+        const effectiveMatrix = this.ezBuildBiasedMatrix(baseMatrix);
+        this.ezUpdateRatioPreview(effectiveMatrix, activeStores);
         const scaledMatrix = targetTotal > 0
-            ? this.ezScaleMatrixForStores(baseMatrix, targetTotal, activeStores)
+            ? this.ezScaleMatrixForStores(effectiveMatrix, targetTotal, activeStores)
             : {};
 
         const rows = this.stores.map(store => {
@@ -6517,8 +6673,8 @@ class SafetyStockCalculator {
             alertEl.className = 'ez-gmroi-alert';
             alertEl.innerHTML = `
                 <div class="ez-gmroi-alert-title">⚠️ 貨量偏少（≤ 500 件）：請評估是否需要全線 RF，否則易拖低 GMROI</div>
-                <p class="ez-gmroi-alert-body">以現時 <strong>${activeCount} 間</strong>派貨店計算，平均每店月銷僅約 <strong>${avgText} 件</strong>。建議於下方「步驟 3」集中派發重點舖（例如只派遊客區或排除本地民生／細舖），其餘設為 <strong>ND</strong>。</p>
-                <p class="ez-gmroi-alert-note">💡 <strong>硬鋪全線的影響：</strong>① 各店基本 Display＋Safety 會鎖死大量庫存、拉低周轉率，直接拖低 <strong>GMROI（毛利率 × 周轉率）</strong>；② 細舖易變滯銷積壓，高流量大舖反而唔夠貨賣。</p>`;
+                <p class="ez-gmroi-alert-body">以現時 <strong>${activeCount} 間</strong>派貨店計算，平均每店月銷僅約 <strong>${avgText} 件</strong>。建議於下方「步驟 3」集中派發重點店舖（例如只派遊客區或排除本地民生／小型店舖），其餘設為 <strong>ND</strong>。</p>
+                <p class="ez-gmroi-alert-note">💡 <strong>全線配貨的影響：</strong>① 各店基本 Display＋Safety 會佔用大量庫存、拉低周轉率，直接拖低 <strong>GMROI（毛利率 × 周轉率）</strong>；② 小型店舖容易出現滯銷積壓，高流量大店反而存貨不足。</p>`;
         } else {
             alertEl.className = 'ez-gmroi-alert is-ok';
             alertEl.innerHTML = `
@@ -6638,6 +6794,25 @@ class SafetyStockCalculator {
         this.downloadBlob(blob, `SafetyStock_${safeSku}${this.ezDays}d_${dateStr}.csv`);
     }
 
+    ezPromptAndExportExcel() {
+        const hasData = this.ezTargetQty > 0 || Object.keys(this.ezManualOverrides).length > 0;
+        if (!hasData) {
+            alert('請先輸入 Target Qty（月銷售目標）再匯出 Excel。');
+            return;
+        }
+        const modal = document.getElementById('ezExportNoticeModal');
+        if (modal) {
+            modal.style.display = 'flex';
+        } else {
+            this.ezExportExcel();
+        }
+    }
+
+    ezCloseExportModal() {
+        const modal = document.getElementById('ezExportNoticeModal');
+        if (modal) modal.style.display = 'none';
+    }
+
     ezExportExcel() {
         const hasData = this.ezTargetQty > 0 || Object.keys(this.ezManualOverrides).length > 0;
         if (!hasData) {
@@ -6702,12 +6877,14 @@ class SafetyStockCalculator {
 
         const summaryAoa = [
             ['New SKU Safety Stock 計算摘要'],
+            ['⚠️ 重要提示：此工具僅協助計算，並非直接申請！Buyer 更改 Safety Stock 必須於 X:/to RP team 填寫並提交申請表。'],
             [],
             ['項目', '數值'],
             ['SKU 編號', this.ezSku || '（未填寫）'],
             ['月銷售目標 (Target Qty)', this.ezTargetQty],
             ['Safety Stock 日數', `${this.ezDays} 日`],
             ['選用情景', scenario.label],
+            ['配貨偏重設定', this.ezGetBiasSummaryText()],
             ['目標總 Safety Qty', targetTotal],
             ['實際總 Safety Qty', actualTotal],
             ['派貨店舖數 (RF)', rfCount],
