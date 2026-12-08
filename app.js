@@ -5991,6 +5991,22 @@ class SafetyStockCalculator {
             const sites = this.stores.filter(s => isSpecialAttentionStore(s)).map(s => s.Site);
             toggleSitesGroup(sites);
         });
+        document.getElementById('ezExcludeNonTouristBtn')?.addEventListener('click', () => {
+            const sites = this.stores.filter(s => (s.Type || 'M') !== 'T').map(s => s.Site);
+            toggleSitesGroup(sites);
+        });
+        document.getElementById('ezExcludeLocalBtn')?.addEventListener('click', () => {
+            const sites = this.stores.filter(s => (s.Type || 'M') === 'L').map(s => s.Site);
+            toggleSitesGroup(sites);
+        });
+        document.getElementById('ezExcludeMixedBtn')?.addEventListener('click', () => {
+            const sites = this.stores.filter(s => (s.Type || 'M') === 'M').map(s => s.Site);
+            toggleSitesGroup(sites);
+        });
+        document.getElementById('ezExcludeTouristBtn')?.addEventListener('click', () => {
+            const sites = this.stores.filter(s => (s.Type || 'M') === 'T').map(s => s.Site);
+            toggleSitesGroup(sites);
+        });
         document.getElementById('ezExcludeMoBtn')?.addEventListener('click', () => {
             const sites = this.stores.filter(s => s.Regional === 'MO').map(s => s.Site);
             toggleSitesGroup(sites);
@@ -6199,6 +6215,10 @@ class SafetyStockCalculator {
         };
         syncShortcut('ezExcludeSaleBtn', s => Boolean(getSaleStoreNote(s.Site)));
         syncShortcut('ezExcludeSpecialBtn', s => isSpecialAttentionStore(s));
+        syncShortcut('ezExcludeNonTouristBtn', s => (s.Type || 'M') !== 'T');
+        syncShortcut('ezExcludeLocalBtn', s => (s.Type || 'M') === 'L');
+        syncShortcut('ezExcludeMixedBtn', s => (s.Type || 'M') === 'M');
+        syncShortcut('ezExcludeTouristBtn', s => (s.Type || 'M') === 'T');
         syncShortcut('ezExcludeMoBtn', s => s.Regional === 'MO');
         syncShortcut('ezExcludeHkBtn', s => s.Regional === 'HK');
         syncShortcut('ezExcludeClassDBtn', s => s.Class === 'D');
@@ -6357,6 +6377,7 @@ class SafetyStockCalculator {
         if (fRes) fRes.textContent = targetTotal > 0 ? targetTotal.toLocaleString() : '—';
 
         const activeStores = this.stores.filter(s => !this.ezExcludedSites.has(s.Site));
+        this.ezUpdateGmroiAlert(targetQty, activeStores.length);
         const baseMatrix = (this.safetyStockMatrix && this.safetyStockMatrix.HK)
             ? this.safetyStockMatrix
             : SAFETY_STOCK_MATRIX;
@@ -6428,6 +6449,40 @@ class SafetyStockCalculator {
         }
 
         this.ezRenderTable();
+    }
+
+    ezUpdateGmroiAlert(targetQty, activeCount) {
+        const alertEl = document.getElementById('ezGmroiAlert');
+        if (!alertEl) return;
+
+        if (!(targetQty > 0 && targetQty <= 500)) {
+            alertEl.style.display = 'none';
+            alertEl.innerHTML = '';
+            return;
+        }
+
+        const avgPerStore = activeCount > 0 ? (targetQty / activeCount) : 0;
+        const avgText = avgPerStore.toFixed(1);
+
+        // 當月銷目標 <= 500 且派貨店數偏多（平均每店月銷 < 10 件），提示避免全線 RF 以免拉低 GMROI
+        if (activeCount === 0) {
+            alertEl.className = 'ez-gmroi-alert';
+            alertEl.innerHTML = `
+                <div class="ez-gmroi-alert-title">⚠️ 目前所有店舖均設為不派 (ND)</div>
+                <p class="ez-gmroi-alert-body">請於步驟 3 保留需要派貨的重點店舖。</p>`;
+        } else if (avgPerStore < 10) {
+            alertEl.className = 'ez-gmroi-alert';
+            alertEl.innerHTML = `
+                <div class="ez-gmroi-alert-title">⚠️ 貨量偏少（≤ 500 件）：請評估是否需要全線 RF，否則易拖低 GMROI</div>
+                <p class="ez-gmroi-alert-body">以現時 <strong>${activeCount} 間</strong>派貨店計算，平均每店月銷僅約 <strong>${avgText} 件</strong>。建議於下方「步驟 3」集中派發重點舖（例如只派遊客區或排除本地民生／細舖），其餘設為 <strong>ND</strong>。</p>
+                <p class="ez-gmroi-alert-note">💡 <strong>硬鋪全線的影響：</strong>① 各店基本 Display＋Safety 會鎖死大量庫存、拉低周轉率，直接拖低 <strong>GMROI（毛利率 × 周轉率）</strong>；② 細舖易變滯銷積壓，高流量大舖反而唔夠貨賣。</p>`;
+        } else {
+            alertEl.className = 'ez-gmroi-alert is-ok';
+            alertEl.innerHTML = `
+                <div class="ez-gmroi-alert-title">✅ 已集中派貨至 ${activeCount} 間重點店舖（平均每店月銷約 ${avgText} 件）</div>
+                <p class="ez-gmroi-alert-body">貨量偏少時集中派貨、其餘店舖設 ND，有助減少無效 Display 庫存及維持較佳 GMROI。</p>`;
+        }
+        alertEl.style.display = '';
     }
 
     ezRenderTable() {

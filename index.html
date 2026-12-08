@@ -116,6 +116,7 @@
                                 <button type="button" class="ez-pill-btn" data-ez-qty="1000">1,000</button>
                                 <button type="button" class="ez-pill-btn" data-ez-qty="2000">2,000</button>
                             </div>
+                            <div class="ez-gmroi-alert" id="ezGmroiAlert" style="display:none;" role="status"></div>
                         </div>
                     </div>
                 </section>
@@ -183,6 +184,10 @@
                         <span class="ez-quick-label">一鍵不派：</span>
                         <button type="button" class="ez-shortcut-btn" id="ezExcludeSaleBtn" data-shortcut="sale">🚫 特賣場 (HB41)</button>
                         <button type="button" class="ez-shortcut-btn" id="ezExcludeSpecialBtn" data-shortcut="special">⭐ 需特別關注</button>
+                        <button type="button" class="ez-shortcut-btn" id="ezExcludeNonTouristBtn" data-shortcut="nonTourist" title="排除所有非遊客區店舖（混合 M ＋ 本地 L），只派遊客區 T">🧳 非遊客區不派 (M+L)</button>
+                        <button type="button" class="ez-shortcut-btn" id="ezExcludeLocalBtn" data-shortcut="local" title="排除所有本地民生店舖 (Type = L)">🏠 本地民生舖不派 (L)</button>
+                        <button type="button" class="ez-shortcut-btn" id="ezExcludeMixedBtn" data-shortcut="mixed" title="排除所有混合型店舖 (Type = M)">🔀 混合舖不派 (M)</button>
+                        <button type="button" class="ez-shortcut-btn" id="ezExcludeTouristBtn" data-shortcut="tourist" title="排除所有遊客區店舖 (Type = T)">🏖️ 遊客區不派 (T)</button>
                         <button type="button" class="ez-shortcut-btn" id="ezExcludeMoBtn" data-shortcut="MO">🇲🇴 澳門全部 (MO)</button>
                         <button type="button" class="ez-shortcut-btn" id="ezExcludeHkBtn" data-shortcut="HK">🇭🇰 香港全部 (HK)</button>
                         <button type="button" class="ez-shortcut-btn" id="ezExcludeClassDBtn" data-shortcut="classD">D 級店舖</button>

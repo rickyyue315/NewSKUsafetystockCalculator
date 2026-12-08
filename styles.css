@@ -4207,3 +4207,40 @@ td.total-highlight {
         flex: 1;
     }
 }
+
+/* GMROI 低貨量集中派貨提示 */
+.ez-gmroi-alert {
+    margin-top: 8px;
+    padding: 10px 13px;
+    border-radius: var(--radius-md);
+    background: #fffbeb;
+    border: 1px solid #f59e0b;
+    border-left: 4px solid #d97706;
+    color: #78350f;
+    font-size: 0.85rem;
+    line-height: 1.5;
+}
+
+.ez-gmroi-alert.is-ok {
+    background: #ecfdf5;
+    border-color: #34d399;
+    border-left-color: #059669;
+    color: #065f46;
+}
+
+.ez-gmroi-alert-title {
+    font-weight: 700;
+    margin-bottom: 3px;
+}
+
+.ez-gmroi-alert-body {
+    margin: 0;
+}
+
+.ez-gmroi-alert-note {
+    margin: 5px 0 0;
+    padding-top: 5px;
+    border-top: 1px dashed rgba(217, 119, 6, 0.4);
+    font-size: 0.82rem;
+    color: #92400e;
+}
