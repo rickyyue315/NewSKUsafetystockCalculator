@@ -4244,3 +4244,60 @@ td.total-highlight {
     font-size: 0.82rem;
     color: #92400e;
 }
+
+/* 自訂日數輸入條 */
+.ez-formula-strip {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 10px 16px;
+}
+
+.ez-custom-days-wrap {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 10px;
+    border-radius: var(--radius-md);
+    border: 1.5px solid var(--color-border-medium);
+    background: var(--color-container-bg);
+    transition: border-color 0.18s ease, box-shadow 0.18s ease, background 0.18s ease;
+}
+
+.ez-custom-days-wrap.active {
+    border-color: var(--color-btn-apply-bg);
+    background: #ecfdf5;
+    box-shadow: 0 0 0 3px rgba(4, 120, 87, 0.14);
+}
+
+.ez-custom-days-label {
+    font-size: 0.85rem;
+    font-weight: 600;
+    color: var(--color-text-secondary);
+    white-space: nowrap;
+}
+
+.ez-custom-days-input {
+    width: 78px;
+    padding: 4px 8px;
+    font-size: 0.95rem;
+    font-weight: 700;
+    font-family: var(--font-mono);
+    text-align: center;
+    color: var(--color-text-primary);
+    background: var(--color-container-bg);
+    border: 1px solid var(--color-border-light);
+    border-radius: var(--radius-sm);
+}
+
+.ez-custom-days-input:focus {
+    outline: none;
+    border-color: var(--color-accent);
+}
+
+.ez-custom-days-unit {
+    font-size: 0.85rem;
+    font-weight: 600;
+    color: var(--color-text-muted);
+}

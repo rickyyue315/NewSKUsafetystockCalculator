@@ -166,6 +166,11 @@
                     </div>
                     <div class="ez-formula-strip" id="ezFormulaStrip">
                         <span>📐 目標總 Safety Qty ＝ Target Qty ÷ 30 × <strong id="ezFormulaDays">7</strong> 日 ＝ <strong id="ezFormulaResult">—</strong> 件</span>
+                        <label class="ez-custom-days-wrap" id="ezCustomDaysWrap" for="ezCustomDaysInput">
+                            <span class="ez-custom-days-label">✏️ 自訂日數：</span>
+                            <input type="number" id="ezCustomDaysInput" class="ez-custom-days-input" min="1" max="90" step="1" inputmode="numeric" placeholder="例如 12" aria-label="自訂 Safety Stock 日數">
+                            <span class="ez-custom-days-unit">日</span>
+                        </label>
                     </div>
                 </section>
 
@@ -195,6 +200,16 @@
                             <option value="">＋ 按 OM 整組不派...</option>
                         </select>
                         <button type="button" class="ez-shortcut-btn ez-shortcut-clear" id="ezClearExcludedBtn" style="display:none;">↺ 恢復全部照派</button>
+                    </div>
+
+                    <!-- 按面積不派 -->
+                    <div class="ez-exclude-shortcuts ez-exclude-size-row">
+                        <span class="ez-quick-label">按面積不派：</span>
+                        <button type="button" class="ez-shortcut-btn" data-ez-exclude-size="XS">XS 舖不派</button>
+                        <button type="button" class="ez-shortcut-btn" data-ez-exclude-size="S">S 舖不派</button>
+                        <button type="button" class="ez-shortcut-btn" data-ez-exclude-size="M">M 舖不派</button>
+                        <button type="button" class="ez-shortcut-btn" data-ez-exclude-size="L">L 舖不派</button>
+                        <button type="button" class="ez-shortcut-btn" data-ez-exclude-size="XL">XL 舖不派</button>
                     </div>
 
                     <!-- 搜尋或貼上店舖代號 -->

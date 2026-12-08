@@ -5862,7 +5862,7 @@ class SafetyStockCalculator {
             10: { label: '10 日 — 行貨標準（Lead time 通常 5 日）', short: '行貨標準' },
             14: { label: '14 日 — 長貨期行貨 / 重點新品（Lead time 5–10 日）', short: '長貨期 / 熱賣' }
         };
-        return map[days] || { label: `${days} 日`, short: `${days} 日` };
+        return map[days] || { label: `自訂日數（${days} 日）`, short: `自訂 ${days} 日` };
     }
 
     ezFormatTypeLabel(type) {
@@ -5889,7 +5889,8 @@ class SafetyStockCalculator {
             const data = JSON.parse(raw);
             if (typeof data.sku === 'string') this.ezSku = data.sku;
             if (typeof data.targetQty === 'number' && data.targetQty >= 0) this.ezTargetQty = data.targetQty;
-            if ([5, 7, 10, 14].includes(Number(data.days))) this.ezDays = Number(data.days);
+            const savedDays = Math.round(Number(data.days));
+            if (Number.isFinite(savedDays) && savedDays >= 1 && savedDays <= 90) this.ezDays = savedDays;
             if (Array.isArray(data.excluded)) {
                 const validSites = new Set(this.stores.map(s => s.Site));
                 this.ezExcludedSites = new Set(data.excluded.filter(site => validSites.has(site)));
@@ -5904,11 +5905,17 @@ class SafetyStockCalculator {
         if (qtyEl) qtyEl.value = this.ezTargetQty > 0 ? this.ezTargetQty : '';
         const totalEl = document.getElementById('ezTotalStoreCount');
         if (totalEl) totalEl.textContent = String(this.stores.length);
+        const presetDays = [5, 7, 10, 14];
+        const isPreset = presetDays.includes(this.ezDays);
         document.querySelectorAll('#ezScenarioGrid .ez-scenario-card').forEach(card => {
             const isMatch = Number(card.dataset.days) === this.ezDays;
             card.classList.toggle('active', isMatch);
             card.setAttribute('aria-checked', isMatch ? 'true' : 'false');
         });
+        const customInput = document.getElementById('ezCustomDaysInput');
+        const customWrap = document.getElementById('ezCustomDaysWrap');
+        if (customInput) customInput.value = isPreset ? '' : String(this.ezDays);
+        if (customWrap) customWrap.classList.toggle('active', !isPreset);
     }
 
     ezPopulateOmSelect() {
@@ -5965,9 +5972,31 @@ class SafetyStockCalculator {
                     c.classList.toggle('active', active);
                     c.setAttribute('aria-checked', active ? 'true' : 'false');
                 });
+                const customInput = document.getElementById('ezCustomDaysInput');
+                const customWrap = document.getElementById('ezCustomDaysWrap');
+                if (customInput) customInput.value = '';
+                if (customWrap) customWrap.classList.remove('active');
                 this.ezSaveState();
                 this.ezRecalculate();
             });
+        });
+
+        // Step 2: 自訂日數輸入
+        document.getElementById('ezCustomDaysInput')?.addEventListener('input', (e) => {
+            const raw = parseInt(e.target.value, 10);
+            if (!Number.isFinite(raw) || raw < 1) return;
+            const days = Math.min(90, Math.max(1, raw));
+            this.ezDays = days;
+            const isPreset = [5, 7, 10, 14].includes(days);
+            document.querySelectorAll('#ezScenarioGrid .ez-scenario-card').forEach(c => {
+                const active = Number(c.dataset.days) === days;
+                c.classList.toggle('active', active);
+                c.setAttribute('aria-checked', active ? 'true' : 'false');
+            });
+            const customWrap = document.getElementById('ezCustomDaysWrap');
+            if (customWrap) customWrap.classList.toggle('active', !isPreset);
+            this.ezSaveState();
+            this.ezRecalculate();
         });
 
         // Step 3: 快捷一鍵不派按鈕
@@ -6018,6 +6047,14 @@ class SafetyStockCalculator {
         document.getElementById('ezExcludeClassDBtn')?.addEventListener('click', () => {
             const sites = this.stores.filter(s => s.Class === 'D').map(s => s.Site);
             toggleSitesGroup(sites);
+        });
+        document.querySelectorAll('[data-ez-exclude-size]').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const size = btn.dataset.ezExcludeSize;
+                if (!size) return;
+                const sites = this.stores.filter(s => s.Size === size).map(s => s.Site);
+                toggleSitesGroup(sites);
+            });
         });
         document.getElementById('ezExcludeOmSelect')?.addEventListener('change', (e) => {
             const om = e.target.value;
@@ -6222,6 +6259,12 @@ class SafetyStockCalculator {
         syncShortcut('ezExcludeMoBtn', s => s.Regional === 'MO');
         syncShortcut('ezExcludeHkBtn', s => s.Regional === 'HK');
         syncShortcut('ezExcludeClassDBtn', s => s.Class === 'D');
+        document.querySelectorAll('[data-ez-exclude-size]').forEach(btn => {
+            const size = btn.dataset.ezExcludeSize;
+            const group = this.stores.filter(s => s.Size === size);
+            const active = group.length > 0 && group.every(s => this.ezExcludedSites.has(s.Site));
+            btn.classList.toggle('active', active);
+        });
 
         if (chipsEl) {
             const excludedStores = this.stores
