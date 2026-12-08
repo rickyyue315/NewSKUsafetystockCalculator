@@ -3,287 +3,363 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>新產品安全（補貨）庫存計算器 — 用家使用說明書</title>
+<title>新產品安全（補貨）庫存計算器 — 用家圖文使用說明書 (v2.0)</title>
 <style>
 *{margin:0;padding:0;box-sizing:border-box}
-:root{--primary:#374151;--primary-d:#1f2937;--ink:#111827;--muted:#6b7280;--bg:#fafafa;--card:#fff;--line:#e5e7eb;--green:#10b981;--blue:#3b82f6;--amber:#f59e0b}
-body{font-family:"Microsoft JhengHei","PingFang HK","Noto Sans HK",Arial,sans-serif;color:var(--ink);background:var(--bg);line-height:1.7;font-size:15px}
-.container{max-width:980px;margin:0 auto;padding:28px 22px 80px}
-.topbar{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:14px}
-.badge{display:inline-block;background:var(--primary);color:#fff;font-weight:700;padding:4px 14px;border-radius:999px;font-size:13px}
-.print-btn{background:var(--primary);color:#fff;border:none;padding:10px 22px;border-radius:999px;font-size:15px;font-weight:700;cursor:pointer;box-shadow:0 4px 14px rgba(31,41,55,.28)}
-.print-btn:hover{background:var(--primary-d)}
-.cover{background:linear-gradient(135deg,#1f2937 0%,#374151 100%);color:#fff;border-radius:18px;padding:38px 30px;text-align:center;margin-bottom:22px}
-.cover h1{font-size:30px;line-height:1.4;margin-bottom:8px}
-.cover p{opacity:.95;font-size:16px}
-.cover .sub{display:inline-block;background:rgba(255,255,255,.22);border:1px solid rgba(255,255,255,.5);padding:6px 16px;border-radius:999px;margin-top:12px;font-size:14px}
-.toc{background:#fff;border:2px solid var(--line);border-radius:14px;padding:18px 22px;margin-bottom:20px}
-.toc h2{font-size:18px;color:var(--primary);margin-bottom:10px;border:none;padding:0}
-.toc ol{padding-left:22px;columns:2;column-gap:30px}
-.toc li{margin:6px 0}
-.toc a{color:#333;text-decoration:none}
-.toc a:hover{color:var(--primary);text-decoration:underline}
-.warn{background:#FFFBEB;border:2px solid var(--amber);border-radius:12px;padding:14px 18px;margin:18px 0;font-size:14px}
+:root{--primary:#0f172a;--primary-m:#1e293b;--ink:#0f172a;--muted:#475569;--bg:#f1f5f9;--card:#fff;--line:#e2e8f0;--green:#047857;--blue:#1d4ed8;--amber:#d97706;--red:#b91c1c}
+body{font-family:"Microsoft JhengHei","PingFang HK","Noto Sans TC",Arial,sans-serif;color:var(--ink);background:var(--bg);line-height:1.7;font-size:15px}
+.container{max-width:1020px;margin:0 auto;padding:26px 20px 80px}
+.topbar{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:14px;flex-wrap:wrap}
+.badge{display:inline-block;background:var(--primary);color:#fff;font-weight:700;padding:5px 14px;border-radius:999px;font-size:13px}
+.topbar-actions{display:flex;gap:10px;align-items:center}
+.back-btn{background:#fff;color:var(--primary);border:1.5px solid #cbd5e1;padding:9px 18px;border-radius:999px;font-size:14px;font-weight:700;text-decoration:none}
+.back-btn:hover{background:#f8fafc;border-color:var(--primary)}
+.print-btn{background:var(--primary);color:#fff;border:none;padding:9px 20px;border-radius:999px;font-size:14px;font-weight:700;cursor:pointer;box-shadow:0 4px 12px rgba(15,23,42,.22)}
+.print-btn:hover{background:var(--primary-m)}
+.cover{background:linear-gradient(135deg,#0f172a 0%,#1e293b 60%,#334155 100%);color:#fff;border-radius:18px;padding:36px 28px;text-align:center;margin-bottom:20px;box-shadow:0 10px 28px rgba(15,23,42,.15)}
+.cover h1{font-size:29px;line-height:1.4;margin-bottom:8px}
+.cover p{opacity:.92;font-size:15.5px}
+.cover .sub{display:inline-block;background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.35);padding:6px 18px;border-radius:999px;margin-top:14px;font-size:13.5px;font-weight:600}
+.warn{background:#fffbeb;border:1.5px solid #f59e0b;border-left:5px solid #d97706;border-radius:12px;padding:14px 18px;margin:16px 0;font-size:14px;color:#78350f}
 .warn strong{color:#92400e}
-.step-card{background:var(--card);border:2px solid var(--line);border-radius:16px;margin:26px 0;overflow:hidden}
-.step-head{display:flex;align-items:center;gap:14px;padding:16px 20px;background:#f9fafb;border-bottom:2px solid var(--line)}
-.step-num{flex:0 0 52px;height:52px;border-radius:50%;background:var(--primary);color:#fff;font-size:24px;font-weight:800;display:flex;align-items:center;justify-content:center}
-.step-head h2{font-size:21px;color:#111;margin:0}
+.toc{background:#fff;border:1.5px solid var(--line);border-radius:14px;padding:18px 22px;margin-bottom:20px;box-shadow:0 1px 4px rgba(15,23,42,.04)}
+.toc h2{font-size:17px;color:var(--primary);margin-bottom:10px}
+.toc ol{padding-left:22px;columns:2;column-gap:32px}
+.toc li{margin:6px 0}
+.toc a{color:#1e293b;text-decoration:none;font-weight:600}
+.toc a:hover{color:var(--blue);text-decoration:underline}
+.step-card{background:var(--card);border:1.5px solid var(--line);border-radius:16px;margin:24px 0;overflow:hidden;box-shadow:0 2px 10px rgba(15,23,42,.04)}
+.step-head{display:flex;align-items:center;gap:14px;padding:16px 20px;background:#f8fafc;border-bottom:1.5px solid var(--line)}
+.step-num{flex:0 0 46px;height:46px;border-radius:50%;background:var(--primary);color:#fff;font-size:21px;font-weight:800;display:flex;align-items:center;justify-content:center}
+.step-head h2{font-size:20px;color:var(--primary);margin:0}
 .step-head p{color:var(--muted);font-size:14px;margin:2px 0 0}
 .step-body{padding:20px}
-.shot{border:2px solid #e5e7eb;border-radius:12px;overflow:hidden;margin:14px 0;background:#fff;box-shadow:0 2px 10px rgba(0,0,0,.06)}
-.shot-bar{background:#1f2937;color:#fff;font-size:12px;padding:7px 12px;display:flex;align-items:center;gap:8px}
+.flow-bar{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:10px;padding:16px;background:#f8fafc;border:1.5px dashed #cbd5e1;border-radius:12px;margin-bottom:14px}
+.flow-pill{padding:8px 16px;border-radius:999px;font-size:14px;font-weight:700;background:var(--primary);color:#fff}
+.flow-pill.green{background:var(--green)}
+.flow-arrow{font-size:20px;font-weight:800;color:#64748b}
+.shot{border:1.5px solid #cbd5e1;border-radius:12px;overflow:hidden;margin:14px 0;background:#fff;box-shadow:0 4px 16px rgba(15,23,42,.08)}
+.shot-bar{background:#1e293b;color:#f8fafc;font-size:12.5px;font-weight:600;padding:8px 14px;display:flex;align-items:center;gap:8px}
 .dot{width:10px;height:10px;border-radius:50%;display:inline-block}
-.shot-pic{padding:16px;background:#f8fafc}
-.mock-top{background:linear-gradient(135deg,#1f2937,#374151);color:#fff;text-align:center;padding:12px;font-weight:800;border-radius:8px;margin-bottom:12px}
-.mock-row{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin:8px 0}
-.pill{border-radius:999px;padding:6px 14px;font-size:13px;font-weight:700;border:2px solid transparent}
-.pill.on{background:var(--primary);color:#fff}
-.pill.off{background:#fff;border-color:#d1d5db;color:#555}
-.pill.blue{background:var(--blue);color:#fff}
-.pill.grey{background:#e5e7eb;color:#444}
-.pill.green{background:var(--green);color:#fff}
-.pill.amber{background:var(--amber);color:#fff}
-.mock-box{background:#fff;border:1.5px solid #e5e7eb;border-radius:8px;padding:12px;margin:10px 0}
-.mock-box h4{font-size:14px;margin-bottom:8px}
-table.demo{width:100%;border-collapse:collapse;font-size:13px;background:#fff}
-table.demo th{background:var(--primary);color:#fff;padding:8px 6px;text-align:center}
-table.demo td{border:1px solid #e5e7eb;padding:7px 6px;text-align:center}
-table.demo tr:nth-child(even) td{background:#f9fafb}
-.arrow{text-align:center;font-size:26px;color:var(--primary);font-weight:800;margin:6px 0}
-.do{display:flex;gap:12px;margin:10px 0;flex-wrap:wrap}
-.do div{flex:1;min-width:220px;background:#F0FDF4;border:1.5px solid #86efac;border-radius:10px;padding:10px 12px;font-size:14px}
-.dont div{background:#FEF2F2;border-color:#fca5a5}
-.tip{background:#EFF6FF;border-left:5px solid var(--blue);padding:12px 16px;border-radius:0 10px 10px 0;margin:14px 0;font-size:14px}
-.ok{background:#F0FDF4;border-left:5px solid var(--green);padding:12px 16px;border-radius:0 10px 10px 0;margin:14px 0;font-size:14px}
-ul.check{list-style:none;padding:0}
-ul.check li{padding:7px 0 7px 34px;position:relative;font-size:15px}
-ul.check li::before{content:"✅";position:absolute;left:0;top:7px}
-ul.num{padding-left:24px}
-ul.num li{margin:7px 0}
-.kbd{background:#111;color:#fff;padding:2px 8px;border-radius:6px;font-size:12px}
-.figcap{text-align:center;color:var(--muted);font-size:13px;margin:-6px 0 10px}
-h3.sec{font-size:18px;color:var(--primary);margin:20px 0 10px;border-left:6px solid var(--primary);padding-left:10px}
-.grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
-@media(max-width:700px){.grid2{grid-template-columns:1fr}.toc ol{columns:1}.cover h1{font-size:23px}}
-footer{text-align:center;color:#888;font-size:12px;margin-top:36px;border-top:2px solid var(--line);padding-top:16px}
-@media print{.no-print{display:none!important}body{background:#fff}.container{max-width:100%}.step-card{break-inside:avoid}h1{font-size:22px}}
-.callout-num{display:inline-flex;width:26px;height:26px;border-radius:50%;background:var(--primary);color:#fff;font-weight:800;align-items:center;justify-content:center;font-size:14px;margin-right:6px}
+.shot-img-wrap{background:#f8fafc;padding:10px;text-align:center}
+.shot-img-wrap img{width:100%;height:auto;display:block;border-radius:8px;border:1px solid #e2e8f0}
+.figcap{text-align:center;color:var(--muted);font-size:13px;margin:6px 0 14px}
+.tip{background:#eff6ff;border-left:5px solid var(--blue);padding:12px 16px;border-radius:0 10px 10px 0;margin:14px 0;font-size:14px;color:#1e3a8a}
+.ok{background:#ecfdf5;border-left:5px solid var(--green);padding:12px 16px;border-radius:0 10px 10px 0;margin:14px 0;font-size:14px;color:#065f46}
+.danger-box{background:#fef2f2;border-left:5px solid var(--red);padding:12px 16px;border-radius:0 10px 10px 0;margin:14px 0;font-size:14px;color:#7f1d1d}
+ul.check{list-style:none;padding:0;margin:10px 0}
+ul.check li{padding:5px 0 5px 30px;position:relative;font-size:14.5px}
+ul.check li::before{content:"✅";position:absolute;left:0;top:5px}
+table.demo{width:100%;border-collapse:collapse;font-size:13.5px;background:#fff;margin:10px 0}
+table.demo th{background:#1e293b;color:#fff;padding:9px 8px;text-align:left}
+table.demo td{border:1px solid #e2e8f0;padding:8px;vertical-align:top}
+table.demo tr:nth-child(even) td{background:#f8fafc}
+.badge-rf{display:inline-block;padding:2px 10px;border-radius:999px;background:#d1fae5;color:#065f46;border:1px solid #6ee7b7;font-weight:800;font-size:12px}
+.badge-nd{display:inline-block;padding:2px 10px;border-radius:999px;background:#fee2e2;color:#991b1b;border:1px solid #fca5a5;font-weight:800;font-size:12px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:12px 0}
+h3.sec{font-size:16.5px;color:var(--primary);margin:18px 0 8px;border-left:5px solid var(--primary);padding-left:10px}
+footer{text-align:center;color:#64748b;font-size:12.5px;margin-top:36px;border-top:1.5px solid var(--line);padding-top:16px}
+@media(max-width:740px){.grid2{grid-template-columns:1fr}.toc ol{columns:1}.cover h1{font-size:22px}}
+@media print{.no-print{display:none!important}body{background:#fff}.container{max-width:100%;padding:0}.step-card{break-inside:avoid;box-shadow:none}.shot{box-shadow:none}}
 </style>
 </head>
 <body>
 <div class="container">
 
 <div class="topbar no-print">
-<span class="badge">用家版 · 只講操作 · 以圖為主</span>
-<button class="print-btn" onclick="window.print()">🖨️ 列印 / 存 PDF</button>
+    <span class="badge">用家版圖文教學 · 傻仔式 1 分鐘上手</span>
+    <div class="topbar-actions">
+        <a href="index.html" class="back-btn">← 返回計算器</a>
+        <button class="print-btn" onclick="window.print()">🖨️ 列印 / 存 PDF</button>
+    </div>
 </div>
 
 <div class="cover">
-<h1>🧮 新產品安全（補貨）庫存計算器<br>用家使用說明書</h1>
-<p>New SKU Safety (Replenishment) Stock Calculator</p>
-<span class="sub">3 分鐘學識：揀舖 → 計數 → 匯出 Excel &nbsp;|&nbsp; 版本 2026.10</span>
+    <h1>🧮 新產品安全（補貨）庫存計算器<br>用家圖文使用說明書</h1>
+    <p>New SKU Safety (Replenishment) Stock Calculator</p>
+    <span class="sub">填 Target Qty → 揀日數情景 → 揀不派店舖 → 一鍵複製 / 匯出 Excel &nbsp;|&nbsp; v2.0.5（2026.12）</span>
 </div>
 
-<div class="warn">⚠️ <strong>內部測試中（BETA）：</strong>計出嚟嘅數只供協助計算，用戶需再次核對。正式改 Safety Stock，必須去 <strong>X:/to RP team</strong> 填申請表。</div>
+<div class="warn">
+    ⚠️ <strong>內部測試中（BETA）：</strong>計出嚟嘅數只供協助計算，用戶需再次核對。正式更改 Safety Stock，必須於 <strong>X:/to RP team</strong> 填寫申請表。
+</div>
 
 <div class="toc">
-<h2>📋 目錄（跟住圖做就得）</h2>
-<ol>
-<li><a href="#s0">圖解：成個流程得 4 步</a></li>
-<li><a href="#s1">第 1 步：揀計算模式</a></li>
-<li><a href="#s2">第 2 步：揀店鋪</a></li>
-<li><a href="#s3">第 3 步：撳「計算」睇結果</a></li>
-<li><a href="#s4">第 4 步：匯出 Excel</a></li>
-<li><a href="#s5">懶人模式：快速報表</a></li>
-<li><a href="#s6">想微調數字？撳住改</a></li>
-<li><a href="#s7">常見問題（一頁睇晒）</a></li>
-</ol>
+    <h2>📋 目錄（跟住截圖做就識）</h2>
+    <ol>
+        <li><a href="#s0">10 秒總覽：全新「傻仔式」4 步流程</a></li>
+        <li><a href="#s1">步驟 1：輸入 SKU 與 Target Qty（＋ GMROI 提醒）</a></li>
+        <li><a href="#s2">步驟 2：揀 5 / 7 / 10 / 14 日情景或自訂日數</a></li>
+        <li><a href="#s3">步驟 3：有無特定店舖不派？（客源／面積／OM／貼上代號）</a></li>
+        <li><a href="#s4">步驟 4：睇 RF / ND 結果、一鍵剪貼及匯出 Excel</a></li>
+        <li><a href="#s5">進階分頁簡介（權重對照表／快速報表）</a></li>
+        <li><a href="#s6">常見問題與名詞對照（RF / ND / GMROI）</a></li>
+    </ol>
 </div>
 
-<!-- 0 總流程 -->
+<!-- 0 總覽 -->
 <div class="step-card" id="s0">
-<div class="step-head"><div class="step-num">0</div><div><h2>成個流程得 4 步</h2><p>記住呢張圖就識用</p></div></div>
-<div class="step-body">
-<div class="shot"><div class="shot-bar"><span class="dot" style="background:#f87171"></span><span class="dot" style="background:#fbbf24"></span><span class="dot" style="background:#34d399"></span> 圖 1：正常開單流程</div>
-<div class="shot-pic">
-<div class="mock-row">
-<span class="pill on">① 揀模式</span><span style="font-size:22px;color:#374151">→</span>
-<span class="pill on">② 揀舖</span><span style="font-size:22px;color:#374151">→</span>
-<span class="pill on">③ 撳計算</span><span style="font-size:22px;color:#374151">→</span>
-<span class="pill green">④ 匯出 Excel</span>
-</div>
-<div class="mock-box"><h4>💡 頂部「駕駛艙」會一路話你知：已選幾多間＋預估總量</h4>
-<div class="mock-row"><span class="pill grey">已選 <b>25</b> 間</span><span class="pill grey">預估總量 <b>320</b></span><span class="pill blue">🔢 計算</span><span class="pill green">📊 匯出 Excel</span></div>
-</div>
-</div></div>
-<p class="figcap">圖 1：由上而下落單，唔使碌上碌落</p>
-<ul class="check">
-<li><b>日常用預設就得</b>，唔使搞「權重」「對照表」</li>
-<li>頂部有兩個分頁：<b>🧮 計算器</b>（完整版）同 <b>📊 快速報表</b>（淨係揀舖＋出 Excel）</li>
-<li>右上角 📖 係呢份說明書，🎨 係轉顏色（唔影響數字）</li>
-</ul>
-</div>
+    <div class="step-head">
+        <div class="step-num">0</div>
+        <div>
+            <h2>10 秒總覽：全新「傻仔式」流程</h2>
+            <p>打開網頁已經預設係「⚡ 簡易計算（推薦）」，唔使再逐間剔 95 間舖</p>
+        </div>
+    </div>
+    <div class="step-body">
+        <div class="flow-bar">
+            <span class="flow-pill">① 填 SKU + Target Qty</span>
+            <span class="flow-arrow">→</span>
+            <span class="flow-pill">② 揀 5/7/10/14 日（或自訂）</span>
+            <span class="flow-arrow">→</span>
+            <span class="flow-pill">③ 揀邊啲舖不派</span>
+            <span class="flow-arrow">→</span>
+            <span class="flow-pill green">④ 複製剪貼 / 匯出 Excel</span>
+        </div>
+        <ul class="check">
+            <li><b>輸入即自動計數</b>：唔使搵「計算」掣，改任何數字或剔走店舖，下面張表同總數即時重算。</li>
+            <li><b>預設全線 95 間照派</b>：只需講系統「邊啲舖不派」，不派嘅配額會自動重新分配畀其餘派貨舖，唔會浪費 Target Qty。</li>
+            <li><b>自動標記 <span class="badge-rf">RF</span> 與 <span class="badge-nd">ND</span></b>：有 Safety Qty 自動出 <b>RF</b> 排上面；0 件或不派自動出 <b>ND</b> 排下面，提醒記得做 ND。</li>
+        </ul>
+    </div>
 </div>
 
-<!-- 1 模式 -->
+<!-- 1 步驟 1 -->
 <div class="step-card" id="s1">
-<div class="step-head"><div class="step-num">1</div><div><h2>第 1 步：揀計算模式</h2><p>唔識揀？用預設「模式 1」</p></div></div>
-<div class="step-body">
-<div class="shot"><div class="shot-bar"><span class="dot" style="background:#f87171"></span><span class="dot" style="background:#fbbf24"></span><span class="dot" style="background:#34d399"></span> 圖 2：頁頂三粒掣</div>
-<div class="shot-pic">
-<div class="mock-top">🧭 計算模式</div>
-<div class="mock-row"><span class="pill on">模式 1：級別 / 類別 / 面積</span><span class="pill off">模式 2：級別 / 面積</span><span class="pill off">模式 3：級別 / 類別</span></div>
-<div class="mock-box">模式 1：乜都分（最準）&nbsp;&nbsp;|&nbsp;&nbsp;模式 2：唔分遊客/本地&nbsp;&nbsp;|&nbsp;&nbsp;模式 3：唔分大細舖</div>
-</div></div>
-<p class="figcap">圖 2：撳一下即轉，下面張表會跟住變</p>
-<div class="tip">新手：<b>唔使轉</b>。99% 情況用 <b>模式 1</b>。除非有人叫你「唔使分客源／唔使分面積」，先轉 2 或 3。</div>
-</div>
+    <div class="step-head">
+        <div class="step-num">1</div>
+        <div>
+            <h2>步驟 1：輸入 SKU 及月銷售目標 (Target Qty)</h2>
+            <p>填入單一 SKU 編號（選填）及預計月銷量</p>
+        </div>
+    </div>
+    <div class="step-body">
+        <div class="shot">
+            <div class="shot-bar">
+                <span class="dot" style="background:#f87171"></span>
+                <span class="dot" style="background:#fbbf24"></span>
+                <span class="dot" style="background:#34d399"></span>
+                實機畫面 1：步驟 1 輸入區與低貨量 GMROI 提示
+            </div>
+            <div class="shot-img-wrap">
+                <img src="docs/manual/step1-input-gmroi.png" alt="步驟 1：輸入 SKU 與 Target Qty 及 GMROI 提示截圖">
+            </div>
+        </div>
+        <p class="figcap">圖 1：輸入 SKU 與 Target Qty 後即時自動計算；貨量 ≤ 500 件時會自動彈出 GMROI 提醒</p>
+
+        <ul class="check">
+            <li><b>SKU 編號（選填）</b>：例如 <code>109876502001</code>，填咗之後匯出 Excel 或複製時會自動帶入每一行，方便直接剪貼落系統。</li>
+            <li><b>Target Qty（必填）</b>：請填<b>單一 SKU 嘅全公司月銷售目標（件／月）</b>，亦可直接按 <code>150 / 300 / 500 / 1,000 / 2,000</code> 快捷填入。</li>
+        </ul>
+
+        <div class="warn">
+            <strong>💡 點解 ≤ 500 件會彈出 GMROI 提示？</strong><br>
+            當月銷目標得 500 件或以下，平均分畀全線 95 間舖每店只賣約 <b>1.6 ～ 5.3 件／月</b>。若硬性全線 RF，各店基本 Display＋Safety 會鎖死大量庫存、拉低周轉率，直接拖低 <b>GMROI（毛利率 × 周轉率）</b>，仲會搞到細舖滯銷、大舖唔夠貨賣。<br>
+            👉 <b>建議做法</b>：去「步驟 3」集中派發重點舖（例如按「非遊客區不派」或排除「XS／S 細舖」），其餘設為 <b>ND</b>；當平均每店月銷去到 ≥ 10 件時，提示會自動轉做綠色 ✅。
+        </div>
+    </div>
 </div>
 
-<!-- 2 揀舖 -->
+<!-- 2 步驟 2 -->
 <div class="step-card" id="s2">
-<div class="step-head"><div class="step-num">2</div><div><h2>第 2 步：揀店鋪</h2><p>用篩選器好過逐間剔</p></div></div>
-<div class="step-body">
+    <div class="step-head">
+        <div class="step-num">2</div>
+        <div>
+            <h2>步驟 2：選擇 Safety Stock 日數情景（或自訂日數）</h2>
+            <p>按倉貨／行貨 Lead time 揀情景卡片，一撳即重算</p>
+        </div>
+    </div>
+    <div class="step-body">
+        <div class="shot">
+            <div class="shot-bar">
+                <span class="dot" style="background:#f87171"></span>
+                <span class="dot" style="background:#fbbf24"></span>
+                <span class="dot" style="background:#34d399"></span>
+                實機畫面 2：5 / 7 / 10 / 14 日情景卡片 ＋ 自訂日數輸入欄
+            </div>
+            <div class="shot-img-wrap">
+                <img src="docs/manual/step2-scenarios.png" alt="步驟 2：Safety Stock 日數情景卡片與自訂日數截圖">
+            </div>
+        </div>
+        <p class="figcap">圖 2：點選 4 張情景卡片任何一張，或於右下「✏️ 自訂日數」輸入 1–90 日</p>
 
-<h3 class="sec">圖 3：篩選器位置</h3>
-<div class="shot"><div class="shot-bar"><span class="dot" style="background:#f87171"></span><span class="dot" style="background:#fbbf24"></span><span class="dot" style="background:#34d399"></span> 圖 3：📍 選擇店鋪區</div>
-<div class="shot-pic">
-<div class="mock-row"><span class="pill blue">全選</span><span class="pill grey">取消全選</span><span class="pill grey">反向選擇</span><span class="pill grey">取消篩選</span><span class="pill grey">顯示 95 間 / 已選 0 間</span></div>
-<div class="mock-box"><h4>按區域</h4><div class="mock-row"><span class="pill off">HK</span><span class="pill off">MO</span></div></div>
-<div class="mock-box"><h4>按舖類 / 面積 / 客源 / 組別</h4><div class="mock-row"><span class="pill off">A級</span><span class="pill off">B級</span><span class="pill off">C級</span><span class="pill off">D級</span><span class="pill off">XL</span><span class="pill off">L</span><span class="pill off">M</span><span class="pill off">S</span><span class="pill off">XS</span></div><div class="mock-row"><span class="pill off">遊客 (T)</span><span class="pill off">混合 (M)</span><span class="pill off">本地 (L)</span><span class="pill off">HA</span><span class="pill off">HB</span><span class="pill off">HC</span><span class="pill off">HD</span></div></div>
-<div class="mock-box"><h4>👤 按營運經理 (OM)：撳名，右邊即出佢啲舖</h4><div class="mock-row"><span class="pill off">Ivy 16間</span><span class="pill off">Queenie 17間</span><span class="pill off">Candy 13間</span><span class="pill off">Violet 9間</span><span class="pill off">Hippo 16間</span><span class="pill off">Eva 14間</span><span class="pill off">Windy 9間</span></div></div>
-</div></div>
-<p class="figcap">圖 3：深色＝已揀。撳多次＝取消</p>
+        <table class="demo">
+            <tr><th style="width:14%">日數</th><th style="width:24%">適用情景</th><th>點解揀呢個？</th></tr>
+            <tr><td><b>5 日</b></td><td>倉貨標準</td><td>倉貨 Lead time 一般只需 <b>2–4 日</b>，正常業務包 Display Safety 5 日已夠，減少壓貨。</td></tr>
+            <tr><td><b>7 日（預設）</b></td><td>推薦 · 穩陣標準</td><td>正常業務包 Display Safety <b>5–7 日</b>最穩陣，兼顧週末銷量波動。</td></tr>
+            <tr><td><b>10 日</b></td><td>行貨標準</td><td>行貨 Lead time 一般 <b>5–10 日（通常 5 日）</b>，配 10 日 Safety 防止斷貨。</td></tr>
+            <tr><td><b>14 日</b></td><td>長貨期 / 熱賣新品</td><td>長貨期行貨（7–10 日）或重點推廣爆品，預留充裕安全庫存。</td></tr>
+            <tr><td><b>✏️ 自訂日數</b></td><td>特殊需求（1–90 日）</td><td>喺下方「自訂日數」格仔直接打任何日數（例如 <code>3</code>、<code>12</code>、<code>21</code>），即刻套用並寫入 Excel 摘要。</td></tr>
+        </table>
 
-<div class="grid2">
-<div class="ok"><b>✅ 例子 A：要全部分貨</b><br>撳 <b>全選</b> → 頂部見到「已選 95 間」→ 搞掂。</div>
-<div class="ok"><b>✅ 例子 B：只要香港 A 級</b><br>撳 <b>HK</b> ＋ <b>A級</b> → 表格只剩啱條件嘅舖 → 撳 <b>全選</b>。</div>
-</div>
-<div class="grid2" style="margin-top:10px">
-<div class="ok"><b>✅ 例子 C：某 OM 嘅舖</b><br>撳 <b>Ivy</b> → 右邊睇清單 → 撳 <b>全選</b>（只會選顯示緊嘅）。</div>
-<div class="tip"><b>⭐ 特別店鋪</b>（HA40 新山頂 / HB87 西九高鐵 / HB91 南昌 / HC72 落馬洲2）：撳 <b>特別店鋪</b>嗰四粒掣即篩出嚟。</div>
+        <div class="tip">
+            📐 <b>目標總 Safety Qty 算式：</b><code>Target Qty ÷ 30 × Safety 日數</code>（四捨五入）。例如月銷目標 500 件 × 7 日 ＝ 目標總 Safety <b>117 件</b>。
+        </div>
+    </div>
 </div>
 
-<h3 class="sec">圖 4：店鋪每行點睇</h3>
-<div class="shot"><div class="shot-bar">圖 4：剔左邊格＝要呢間</div>
-<div class="shot-pic">
-<table class="demo"><tr><th>☑</th><th>店</th><th>代號</th><th>標籤</th><th>Safety Stock</th></tr>
-<tr><td>☑</td><td>重慶站</td><td>HB29</td><td>HK · A · XL · 遊客</td><td><b style="background:#374151;color:#fff;padding:2px 10px;border-radius:6px">20</b></td></tr>
-<tr><td>☐</td><td>駱克</td><td>HA02</td><td>HK · B · S · 遊客</td><td><b>12</b></td></tr>
-</table>
-<div class="mock-box">右邊深灰色數字＝呢間舖會計幾多件。<b>直接撳落去可改</b>（見第 6 節）。</div>
-</div></div>
-</div>
-</div>
-
-<!-- 3 計算 -->
+<!-- 3 步驟 3 -->
 <div class="step-card" id="s3">
-<div class="step-head"><div class="step-num">3</div><div><h2>第 3 步：撳「計算」睇結果</h2><p>預設已開「⚡自動計算」，多數唔使撳</p></div></div>
-<div class="step-body">
-<div class="shot"><div class="shot-bar"><span class="dot" style="background:#f87171"></span><span class="dot" style="background:#fbbf24"></span><span class="dot" style="background:#34d399"></span> 圖 5：📊 計算結果區</div>
-<div class="shot-pic">
-<div class="mock-row"><span class="pill grey">⚡ 自動計算 ☑</span><span class="pill on" style="font-size:15px">🔢 計算 Safety Stock</span><span class="pill green">📥 匯出 CSV</span><span class="pill green">📊 匯出 Excel</span><span class="pill grey">🖨️ 打印</span></div>
-<div class="mock-box"><h4>三張表一次出晒</h4>
-<table class="demo"><tr><th>類型</th><th>店數</th><th>每間 SS</th><th>小計</th><th>Carry</th></tr>
-<tr><td>HK A XL 遊客</td><td>1</td><td>20</td><td>20</td><td>Y</td></tr>
-<tr><td>HK B S 遊客</td><td>3</td><td>12</td><td>36</td><td>Y</td></tr>
-<tr style="background:#FEF08A"><td colspan="1"><b>TOTAL</b></td><td><b>25</b></td><td></td><td><b>320</b></td><td></td></tr>
-</table>
-</div>
-<div class="mock-box"><h4>👤 按 OM 彙總 ＋ 📋逐間清單（有 OM、Carry）</h4><p style="font-size:13px;color:#555">Carry＝Y 要備貨；FALSE／0＝唔使備。</p></div>
-</div></div>
-<p class="figcap">圖 5：黃色行係總數，拎去落單就睇呢行</p>
-<ul class="check">
-<li>揀完舖，結果<b>自動出</b>。如果冇出，先撳一下 <b>🔢 計算</b></li>
-<li>只記三個數：<b>幾多間舖、每間幾多、小計幾多</b></li>
-<li><b>Carry = Y</b> 先要備貨；0 件嗰啲會寫 FALSE</li>
-</ul>
-</div>
+    <div class="step-head">
+        <div class="step-num">3</div>
+        <div>
+            <h2>步驟 3：有無特定店舖不派？</h2>
+            <p>預設全部 95 間照派；只需要揀出「唔派」嘅店舖</p>
+        </div>
+    </div>
+    <div class="step-body">
+        <div class="shot">
+            <div class="shot-bar">
+                <span class="dot" style="background:#f87171"></span>
+                <span class="dot" style="background:#fbbf24"></span>
+                <span class="dot" style="background:#34d399"></span>
+                實機畫面 3：一鍵不派（客源／面積／OM）、批量貼上代號與已排除店舖標籤
+            </div>
+            <div class="shot-img-wrap">
+                <img src="docs/manual/step3-exclude.png" alt="步驟 3：特定店舖不派選擇區截圖">
+            </div>
+        </div>
+        <p class="figcap">圖 3：紅色標籤代表「不派 (ND)」，按標籤上嘅 × 即可恢復派貨</p>
+
+        <div class="grid2">
+            <div class="ok">
+                <b>⚡ 方式 A：一鍵不派（最常用）</b><br>
+                • <b>特賣場 (HB41)</b>：新產品一般無須派貨，一按即排除<br>
+                • <b>客源篩選</b>：<code>非遊客區不派 (M+L)</code>、<code>本地民生舖不派 (L)</code>、<code>混合舖不派 (M)</code>、<code>遊客區不派 (T)</code><br>
+                • <b>按面積不派</b>：一按排除 <code>XS / S / M / L / XL</code>（可多選，例如剔走 XS＋S 細舖）<br>
+                • <b>其他快捷</b>：需特別關注、澳門 MO、香港 HK、D 級店舖、或下拉按 <b>OM</b> 整組排除
+            </div>
+            <div class="tip">
+                <b>🔎 方式 B：搜尋 / 批量貼上 / 展開名單</b><br>
+                • <b>單間搜尋</b>：打代號（如 <code>HA19</code>）或店名（如 <code>康山</code>），喺下拉名單撳一下即加入不派<br>
+                • <b>一次過貼上多個代號</b>：直接貼入 <code>HB41, HA19, HA37</code>（支援逗號、空格或換行），按 <b>「＋ 加入不派」</b><br>
+                • <b>展開店舖名單點選</b>：展開 95 間舖格仔逐間點擊切換
+            </div>
+        </div>
+    </div>
 </div>
 
-<!-- 4 匯出 -->
+<!-- 4 步驟 4 -->
 <div class="step-card" id="s4">
-<div class="step-head"><div class="step-num">4</div><div><h2>第 4 步：匯出 Excel 交貨</h2><p>最常用得一粒掣</p></div></div>
-<div class="step-body">
-<div class="shot"><div class="shot-bar">圖 6：匯出邊粒打邊粒</div>
-<div class="shot-pic">
-<div class="mock-box"><h4>🎯 日常交貨 → 撳呢粒</h4><div class="mock-row"><span class="pill green" style="font-size:16px">📊 匯出 Excel</span></div><p style="font-size:13px">一次有 3 頁：詳細清單＋按類型彙總＋按 OM 彙總。直接 Send 得。</p></div>
-<div class="mock-box"><h4>其他掣幾時用</h4>
-<table class="demo"><tr><th>掣</th><th>幾時用</th></tr>
-<tr><td>📥 匯出 CSV</td><td>要貼去其他系統</td></tr>
-<tr><td>📊 匯出 Excel（含公式）</td><td>想喺 Excel 再改對照表、條數自動重計</td></tr>
-<tr><td>🖨️ 打印</td><td>要紙本／存 PDF</td></tr>
-<tr><td>💾 匯出配置／📤 匯入配置</td><td>成副設定 Save 低，下次一鍵還原</td></tr>
-</table></div>
-</div></div>
-<div class="ok">做完記住對一對 Excel 嘅 <b>TOTAL 間數＋總件數</b>，同畫面黃色行一唔一樣。啱就交得。</div>
-</div>
+    <div class="step-head">
+        <div class="step-num">4</div>
+        <div>
+            <h2>步驟 4：檢視 RF / ND 結果、一鍵剪貼及匯出 Excel</h2>
+            <p>所見即所得：RF 排前面方便剪貼，ND 排後面提醒記得做 ND</p>
+        </div>
+    </div>
+    <div class="step-body">
+        <div class="shot">
+            <div class="shot-bar">
+                <span class="dot" style="background:#f87171"></span>
+                <span class="dot" style="background:#fbbf24"></span>
+                <span class="dot" style="background:#34d399"></span>
+                實機畫面 4a：KPI 總覽、複製／匯出按鈕與 RF 派貨店舖清單
+            </div>
+            <div class="shot-img-wrap">
+                <img src="docs/manual/step4-result-rf.png" alt="步驟 4：KPI 總覽、匯出按鈕與 RF 清單截圖">
+            </div>
+        </div>
+        <p class="figcap">圖 4a：表格內「Safety Qty ✎」格仔可直接打字微調，改完即時重算總數及 RF / ND 狀態</p>
+
+        <div class="shot">
+            <div class="shot-bar">
+                <span class="dot" style="background:#f87171"></span>
+                <span class="dot" style="background:#fbbf24"></span>
+                <span class="dot" style="background:#34d399"></span>
+                實機畫面 4b：按「🚫 只看 ND」快速核對所有不派（須設 ND）店舖
+            </div>
+            <div class="shot-img-wrap">
+                <img src="docs/manual/step4-result-nd.png" alt="步驟 4：只看 ND 分頁清單截圖">
+            </div>
+        </div>
+        <p class="figcap">圖 4b：所有 Safety Qty = 0 或已設不派嘅店舖自動標記紅色 ND，唔會漏做</p>
+
+        <h3 class="sec">📊 兩種最快捷交貨／剪貼方式</h3>
+        <div class="grid2">
+            <div class="ok">
+                <b>1. 撳「📊 匯出 Excel (.xlsx)」</b><br>
+                自動下載含 3 張工作表嘅 Excel：<br>
+                • <b>Sheet 1《Safety Stock 剪貼清單》</b>：<b>第 1 列直接係標題</b>，冇多餘空行，方便直接拉選 A:C 欄剪貼！<br>
+                • <b>Sheet 2《計算摘要》</b>：記錄 SKU、Target Qty、情景日數、RF/ND 店數與生成時間。<br>
+                • <b>Sheet 3《OM 彙總》</b>：每位 OM 嘅 RF 店數、ND 店數、總件數與佔比。
+            </div>
+            <div class="tip">
+                <b>2. 撳「📋 複製 RF 剪貼欄」</b><br>
+                一鍵將所有 <b>RF（Safety Qty &gt; 0）</b> 店舖嘅 <code>SKU | Site Code | Safety Qty</code>（Tab 分隔）複製到剪貼簿，直接 <b>Ctrl + V</b> 貼入 Excel 或系統模板，連開檔都慳返！
+            </div>
+        </div>
+
+        <h3 class="sec">📋 Excel 第 1 頁欄位順序（方便直接剪貼）</h3>
+        <table class="demo">
+            <tr>
+                <th>SKU</th><th>Site Code</th><th>Safety Qty</th><th>店舖名稱</th><th>類別</th><th>Class</th><th>RF/ND</th><th>區域</th><th>面積</th><th>OM</th><th>備註</th>
+            </tr>
+            <tr>
+                <td>109876502001</td><td>HA15</td><td><b>2</b></td><td>新中環</td><td>T (遊客)</td><td>A</td><td><span class="badge-rf">RF</span></td><td>HK</td><td>L</td><td>Ivy</td><td></td>
+            </tr>
+            <tr>
+                <td>109876502001</td><td>HB41</td><td><b>0</b></td><td>九龍城</td><td>L (本地)</td><td>D</td><td><span class="badge-nd">ND</span></td><td>HK</td><td>M</td><td>Hippo</td><td>不派(已排除) / 特賣場</td>
+            </tr>
+        </table>
+    </div>
 </div>
 
-<!-- 5 快速報表 -->
+<!-- 5 進階分頁 -->
 <div class="step-card" id="s5">
-<div class="step-head"><div class="step-num">★</div><div><h2>懶人模式：快速報表</h2><p>趕時間？唔使睇對照表，兩步出 Excel</p></div></div>
-<div class="step-body">
-<div class="shot"><div class="shot-bar">圖 7：頂部分頁 → 📊 快速報表</div>
-<div class="shot-pic">
-<div class="mock-row"><span class="pill off">🧮 計算器</span><span class="pill on">📊 快速報表</span></div>
-<div class="mock-row"><span class="pill blue">全選</span><span class="pill grey">取消全選</span><span class="pill off">🇭🇰 香港</span><span class="pill off">🇲🇴 澳門</span><span class="pill grey">全部 OM ▾</span><span class="pill grey">已選 0 間</span><span class="pill green">📊 匯出 Excel</span></div>
-<table class="demo"><tr><th>☑</th><th>代號</th><th>店名</th><th>區域</th><th>SS</th><th>Carry</th></tr>
-<tr><td>☑</td><td>HB29</td><td>重慶站</td><td>HK</td><td>20</td><td>Y</td></tr>
-<tr><td>☑</td><td>HD03</td><td>議事亭</td><td>MO</td><td>32</td><td>Y</td></tr></table>
-</div></div>
-<p class="figcap">圖 7：剔完即有數，撳匯出就完</p>
-<ul class="num">
-<li><span class="callout-num">1</span>撳 <b>🇭🇰/🇲🇴</b> 或 <b>OM</b> 收窄，再剔要嘅舖（或全選）</li>
-<li><span class="callout-num">2</span>撳 <b>📊 匯出 Excel</b>（未揀舖會撳唔到，反灰色）</li>
-</ul>
-</div>
+    <div class="step-head">
+        <div class="step-num">⚙</div>
+        <div>
+            <h2>進階分頁簡介（一般日常無須使用）</h2>
+            <p>頁頂另外兩個分頁保留予進階調整或管理員使用</p>
+        </div>
+    </div>
+    <div class="step-body">
+        <table class="demo">
+            <tr><th style="width:28%">分頁</th><th>用途</th></tr>
+            <tr><td><b>⚡ 簡易計算（推薦）</b></td><td>日常 95% 情況用呢頁就夠：填 Target Qty → 揀日數 → 揀不派 → 複製／匯出 Excel。</td></tr>
+            <tr><td><b>⚙️ 進階設定與對照表</b></td><td>切換計算模式（模式 1/2/3）、自訂 Class/Size/Type 權重、直接編輯三維對照表、匯出含公式 Excel，以及「🔒 店鋪名單管理（CSV 上載更新分店）」。</td></tr>
+            <tr><td><b>📊 快速報表</b></td><td>直接按對照表原值（不經 Target Qty 縮放）快速勾選店舖匯出報表。</td></tr>
+        </table>
+    </div>
 </div>
 
-<!-- 6 微調 -->
+<!-- 6 FAQ 與名詞 -->
 <div class="step-card" id="s6">
-<div class="step-head"><div class="step-num">✎</div><div><h2>想微調數字？撳住改</h2><p>唔使成張表重新計</p></div></div>
-<div class="step-body">
-<div class="grid2">
-<div class="shot"><div class="shot-bar">圖 8a：改一間舖</div><div class="shot-pic"><p style="font-size:14px">店鋪行深灰色數字 → <b>撳一下</b> → 打新數 → <span class="kbd">Enter</span> 保存／<span class="kbd">Esc</span> 取消</p><div class="arrow">20 → 22 ⏎</div></div></div>
-<div class="shot"><div class="shot-bar">圖 8b：改成個類型</div><div class="shot-pic"><p style="font-size:14px">「按店舖類型彙總」表 → 撳 <b>Safety Stock</b> 嗰格 → 同上改</p><p style="font-size:13px;color:#555">改完總數即刻重計。</p></div></div>
-</div>
-<div class="tip">改錯？喺「選擇店鋪」頂撳 <b>🔄 重設自訂值</b>（只會重設已揀嘅舖），即刻還原。<br>下面「⚙️ 權重快速設定」「📋 對照表」係進階嘢，<b>日常唔使掂</b>。真係要大執先叫阿頭／SCT · RP Team 幫手。</div>
-</div>
+    <div class="step-head">
+        <div class="step-num">?</div>
+        <div>
+            <h2>常見問題與名詞對照</h2>
+            <p>有疑問先睇呢一頁</p>
+        </div>
+    </div>
+    <div class="step-body">
+        <table class="demo">
+            <tr><th style="width:36%">常見問題</th><th>解決方法</th></tr>
+            <tr><td>冇輸入 SKU 編號可唔可以計數同匯出？</td><td>可以，SKU 欄會留空，一樣照計照出 Excel；但建議填寫方便日後剪貼同檔名識別。</td></tr>
+            <tr><td>點解我冇設某間舖「不派」，佢都會出 <b>ND</b>？</td><td>當 Target Qty 偏細（例如 500 件揀 5 日 ＝ 總共得 83 件要分畀 95 間舖），部分最低流量細舖按比例分配到 <b>0 件</b>，系統亦會自動標記 <b>ND</b> 提醒。</td></tr>
+            <tr><td>我想手動改某一兩間舖嘅件數？</td><td>直接喺步驟 4 預覽表嘅 <b>Safety Qty ✎</b> 格仔輸入新數字（改完會轉黃框標示），若改做 0 會即變 ND；按「↺ 重設手動修改」可還原。</td></tr>
+            <tr><td>重新整理網頁，啱啱填嘅嘢會唔會唔見？</td><td>簡易模式會自動記低上次填嘅 SKU、Target Qty、日數同不派清單喺本機瀏覽器。</td></tr>
+            <tr><td>正式改 Safety Stock 仲要唔要填表？</td><td><b>必須</b>。本工具只供協助計算，正式更改 Safety Stock 須於 <b>X:/to RP team</b> 填寫申請表。</td></tr>
+        </table>
+
+        <h3 class="sec">📖 名詞對照</h3>
+        <table class="demo">
+            <tr><th style="width:24%">名詞</th><th>意思</th></tr>
+            <tr><td><span class="badge-rf">RF</span></td><td>有分配 Safety Qty（&gt; 0），代表需要正常補貨派貨。</td></tr>
+            <tr><td><span class="badge-nd">ND</span></td><td>無 Safety Qty（＝ 0 或已設不派），提醒記得將該店設為 ND（No Distribution）。</td></tr>
+            <tr><td><b>GMROI</b></td><td>毛利投資回報率（毛利率 × 庫存周轉率）。貨量少時集中派貨畀重點舖、細舖設 ND，可避免 Display 鎖死庫存拉低 GMROI。</td></tr>
+            <tr><td><b>類別 (T / M / L)</b></td><td>客源類型：<code>T</code> 遊客區・<code>M</code> 混合型・<code>L</code> 本地民生客。</td></tr>
+            <tr><td><b>Class (A / B / C / D)</b></td><td>舖類級別：A 最高流量 → D 較低流量／特殊店。</td></tr>
+            <tr><td><b>面積 (XL – XS)</b></td><td>貨場面積大小：XL 最大 → XS 最細。</td></tr>
+        </table>
+    </div>
 </div>
 
-<!-- 7 FAQ -->
-<div class="step-card" id="s7">
-<div class="step-head"><div class="step-num">?</div><div><h2>常見問題（一頁睇晒）</h2><p>有事唔使慌，先睇呢度</p></div></div>
-<div class="step-body">
-<table class="demo">
-<tr><th style="width:38%">問題</th><th>點做（跟住撳）</th></tr>
-<tr><td>撳完計算冇嘢出？</td><td>① 睇下有冇剔舖（頂部「已選 0 間」＝未揀）② 撳 <b>取消篩選</b> 再揀過 ③ F5 重載頁面</td></tr>
-<tr><td>淨係想出香港／澳門？</td><td>撳 <b>HK</b> 或 <b>MO</b> → 撳 <b>全選</b> → 撳 <b>計算</b></td></tr>
-<tr><td>Excel 數字同畫面唔啱？</td><td>計完先至匯出；匯出前望下黃色 TOTAL 行。唔啱就撳多次 <b>🔢 計算</b> 再出過。</td></tr>
-<tr><td>轉咗電腦／Browser 冇晒設定？</td><td>設定只記喺呢部機呢個 Browser。記得 <b>💾 匯出配置</b> Save 低個 .json，過機 <b>📤 匯入</b>返。</td></tr>
-<tr><td>Sales 俾咗個銷售目標嚟，點轉做件數？</td><td>開 <b>⚙️ 權重快速設定 → 目標總量</b>：入 <b>銷售目標</b>＋拉 <b>Safety Stock Days</b>（預設 7 日）。公式＝目標 ÷30 ×日數。例：36000 ÷30 ×7 ＝ 8400 件。</td></tr>
-<tr><td>只想分貨畀某 1 個／幾個 OM？</td><td>開 <b>⚙️ 權重快速設定 → 👤 分貨 OM 範圍</b>：㩒走唔分貨嘅 OM（冇高亮＝唔分）。未選 OM 嘅店鋪 Safety 一律當 <b>0</b>、唔會佔用目標數量；撳「全部 OM」即刻還原。設定會自動記住。</td></tr>
-<tr><td>我想改某間舖嘅 Safety Stock？</td><td>呢個小程式<b>只供協助計算</b>，程式內嘅編輯只係臨時試算；正式更改必須於 <b>X:/to RP team</b> 內填寫申請表，一切以申請表批核後嘅數為準。</td></tr>
-<tr><td>頁面亂咗／顏色唔啱？</td><td>右上 <b>🎨</b> 轉返「極簡白」或「莎莎粉」。唔影響數字。</td></tr>
-</table>
-<div class="warn">🔒 <b>「🔧 店鋪名單管理」要密碼：</b>嗰度係管理員加減分店用，一般用家唔使入。如果真係要加新舖／改名，聯絡 SCT · RP Team。</div>
-<h3 class="sec">📖 名詞對照（睇報表用）</h3>
-<table class="demo">
-<tr><th>字</th><th>意思</th></tr>
-<tr><td>HK / MO</td><td>香港／澳門</td></tr>
-<tr><td>A / B / C / D</td><td>舖類：A 生意最好 → D 生意一般</td></tr>
-<tr><td>XL / L / M / S / XS</td><td>貨場面積：XL 最大 → XS 最細</td></tr>
-<tr><td>T / M / L（客源）</td><td>T 遊客區・M 混合・L 本地客。遊客區一般多啲貨</td></tr>
-<tr><td>SS / Safety Stock</td><td>每間舖要預留幾多件</td></tr>
-<tr><td>ALL SHOP QTY / 小計</td><td>呢類舖 × 每間件數</td></tr>
-<tr><td>Carry Y / FALSE</td><td>Y＝要備貨；FALSE／0＝唔使備</td></tr>
-</table>
-</div>
-</div>
-
-<footer>New SKU Safety (Replenishment) Stock Calculator · 用家版說明書（2026.10）— SCT · RP Team<br>用 Chrome / Edge 開效果最好 · 右上 🎨 只轉顏色唔影響數字</footer>
+<footer>
+    New SKU Safety (Replenishment) Stock Calculator · 用家版圖文說明書（v2.0.5 · 2026.12）— SCT · RP Team<br>
+    建議使用 Chrome / Edge 開啟 · 右上角 🎨 切換配色不影響任何計算數值
+</footer>
 
 </div>
 </body>
