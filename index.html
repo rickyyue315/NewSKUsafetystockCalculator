@@ -44,46 +44,256 @@
             </div>
         </header>
 
-        <div class="mode-switcher" id="modeSwitcher">
-            <div class="mode-title">🧭 計算模式</div>
-            <div class="mode-buttons">
-                <button type="button" class="mode-btn active" data-mode="mode1">模式 1：級別 / 類別 / 面積</button>
-                <button type="button" class="mode-btn" data-mode="mode2">模式 2：級別 / 面積</button>
-                <button type="button" class="mode-btn" data-mode="mode3">模式 3：級別 / 類別</button>
-            </div>
-            <div class="mode-hint" id="modeHint">模式 1：級別 / 類別 / 面積</div>
-        </div>
-
-        <!-- 一屏駕駛艙：常駐總覽 + 一鍵操作，無需拉上拉下 -->
-        <div class="cockpit-bar" id="cockpitBar">
-            <div class="cockpit-stats">
-                <span class="cockpit-stat">已選 <strong id="cockpitSelected">0</strong> 間</span>
-                <span class="cockpit-divider">|</span>
-                <span class="cockpit-stat">預估總量 <strong id="cockpitTotal">0</strong></span>
-                <span class="cockpit-divider">|</span>
-                <span class="cockpit-stat">目標 <strong id="cockpitTarget">—</strong></span>
-                <span class="cockpit-auto">⚡ 自動生效中</span>
-            </div>
-            <div class="cockpit-actions">
-                <div class="font-size-controls" title="調整文字大小">
-                    <button id="fontDecreaseBtn" title="縮小文字">A−</button>
-                    <span id="fontScaleLabel" title="點擊還原 100%">100%</span>
-                    <button id="fontIncreaseBtn" title="放大文字">A＋</button>
-                </div>
-                <button id="cockpitCalcBtn" class="btn btn-apply btn-sm">🔢 計算</button>
-                <button id="cockpitExportBtn" class="btn btn-info btn-sm">📊 匯出 Excel</button>
-            </div>
-        </div>
-
         <!-- 分頁切換導航 -->
         <nav class="tab-navigation">
-            <button class="tab-btn active" data-tab="calculator">🧮 計算器</button>
+            <button class="tab-btn active" data-tab="easy">⚡ 簡易計算（推薦）</button>
+            <button class="tab-btn" data-tab="calculator">⚙️ 進階設定與對照表</button>
             <button class="tab-btn" data-tab="quickReport">📊 快速報表</button>
         </nav>
 
+        <div class="advanced-only-bar" id="advancedOnlyBar" style="display:none;">
+            <div class="mode-switcher" id="modeSwitcher">
+                <div class="mode-title">🧭 計算模式</div>
+                <div class="mode-buttons">
+                    <button type="button" class="mode-btn active" data-mode="mode1">模式 1：級別 / 類別 / 面積</button>
+                    <button type="button" class="mode-btn" data-mode="mode2">模式 2：級別 / 面積</button>
+                    <button type="button" class="mode-btn" data-mode="mode3">模式 3：級別 / 類別</button>
+                </div>
+                <div class="mode-hint" id="modeHint">模式 1：級別 / 類別 / 面積</div>
+            </div>
+
+            <!-- 一屏駕駛艙：常駐總覽 + 一鍵操作，無需拉上拉下 -->
+            <div class="cockpit-bar" id="cockpitBar">
+                <div class="cockpit-stats">
+                    <span class="cockpit-stat">已選 <strong id="cockpitSelected">0</strong> 間</span>
+                    <span class="cockpit-divider">|</span>
+                    <span class="cockpit-stat">預估總量 <strong id="cockpitTotal">0</strong></span>
+                    <span class="cockpit-divider">|</span>
+                    <span class="cockpit-stat">目標 <strong id="cockpitTarget">—</strong></span>
+                    <span class="cockpit-auto">⚡ 自動生效中</span>
+                </div>
+                <div class="cockpit-actions">
+                    <div class="font-size-controls" title="調整文字大小">
+                        <button id="fontDecreaseBtn" title="縮小文字">A−</button>
+                        <span id="fontScaleLabel" title="點擊還原 100%">100%</span>
+                        <button id="fontIncreaseBtn" title="放大文字">A＋</button>
+                    </div>
+                    <button id="cockpitCalcBtn" class="btn btn-apply btn-sm">🔢 計算</button>
+                    <button id="cockpitExportBtn" class="btn btn-info btn-sm">📊 匯出 Excel</button>
+                </div>
+            </div>
+        </div>
+
         <main>
-        <!-- ===== 分頁：計算器（原有內容）===== -->
-        <div class="tab-panel active" id="tab-calculator">
+        <!-- ===== 分頁：簡易計算（傻仔模式 - 預設）===== -->
+        <div class="tab-panel active" id="tab-easy">
+            <div class="ez-wrapper">
+                <!-- 步驟 1：基本資料輸入 -->
+                <section class="ez-card">
+                    <div class="ez-step-header">
+                        <span class="ez-step-badge">1</span>
+                        <div>
+                            <h2 class="ez-step-title">輸入 SKU 及月銷售目標 (Target Qty)</h2>
+                            <p class="ez-step-desc">填寫單一 SKU 編號及預計月銷量，系統即時按店舖級別、類別與面積自動分貨</p>
+                        </div>
+                    </div>
+                    <div class="ez-input-grid">
+                        <div class="ez-field">
+                            <label for="ezSkuInput" class="ez-label">SKU 編號 <span class="ez-label-sub">（選填，匯出 Excel 自動帶入方便剪貼）</span></label>
+                            <input type="text" id="ezSkuInput" class="ez-input ez-input-mono" placeholder="例如：109876502001" autocomplete="off">
+                        </div>
+                        <div class="ez-field">
+                            <label for="ezTargetQty" class="ez-label">Target Qty — 月銷售目標 <span class="ez-required">*</span></label>
+                            <div class="ez-qty-row">
+                                <input type="number" id="ezTargetQty" class="ez-input ez-input-qty" placeholder="輸入單一 SKU 月銷量，例如 300" min="0" step="1" inputmode="numeric">
+                                <span class="ez-unit">件 / 月</span>
+                            </div>
+                            <div class="ez-quick-pills" aria-label="常用月銷售目標">
+                                <span class="ez-quick-label">快捷填入：</span>
+                                <button type="button" class="ez-pill-btn" data-ez-qty="150">150</button>
+                                <button type="button" class="ez-pill-btn" data-ez-qty="300">300</button>
+                                <button type="button" class="ez-pill-btn" data-ez-qty="500">500</button>
+                                <button type="button" class="ez-pill-btn" data-ez-qty="1000">1,000</button>
+                                <button type="button" class="ez-pill-btn" data-ez-qty="2000">2,000</button>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- 步驟 2：選擇 Safety Days 情景 -->
+                <section class="ez-card">
+                    <div class="ez-step-header">
+                        <span class="ez-step-badge">2</span>
+                        <div>
+                            <h2 class="ez-step-title">選擇 Safety Stock 日數情景</h2>
+                            <p class="ez-step-desc">正常業務包 Display Safety 一般 <strong>5–7 日</strong>已夠（倉貨 Lead time 2–4 日）；行貨 Lead time 一般 5–10 日（通常 5 日），建議選 <strong>10–14 日</strong></p>
+                        </div>
+                    </div>
+                    <div class="ez-scenario-grid" id="ezScenarioGrid" role="radiogroup" aria-label="Safety Stock 日數情景">
+                        <button type="button" class="ez-scenario-card" data-days="5" role="radio" aria-checked="false">
+                            <div class="ez-scenario-top">
+                                <span class="ez-scenario-days">5 日</span>
+                                <span class="ez-scenario-tag tag-warehouse">倉貨標準</span>
+                            </div>
+                            <div class="ez-scenario-title">倉貨補貨（Lead time 2–4 日）</div>
+                            <p class="ez-scenario-desc">正常業務包 Display Safety，倉貨補貨快，5 日已足夠，減少壓貨</p>
+                        </button>
+                        <button type="button" class="ez-scenario-card active" data-days="7" role="radio" aria-checked="true">
+                            <div class="ez-scenario-top">
+                                <span class="ez-scenario-days">7 日</span>
+                                <span class="ez-scenario-tag tag-recommend">推薦 · 穩陣</span>
+                            </div>
+                            <div class="ez-scenario-title">正常業務標準（包 Display Safety）</div>
+                            <p class="ez-scenario-desc">倉貨及一般新品最穩陣選擇，5–7 日覆蓋週末銷量波動</p>
+                        </button>
+                        <button type="button" class="ez-scenario-card" data-days="10" role="radio" aria-checked="false">
+                            <div class="ez-scenario-top">
+                                <span class="ez-scenario-days">10 日</span>
+                                <span class="ez-scenario-tag tag-vendor">行貨標準</span>
+                            </div>
+                            <div class="ez-scenario-title">行貨補貨（Lead time 通常 5 日）</div>
+                            <p class="ez-scenario-desc">行貨需供應商送貨（5–10 日，通常 5 日），配 10 日防斷貨</p>
+                        </button>
+                        <button type="button" class="ez-scenario-card" data-days="14" role="radio" aria-checked="false">
+                            <div class="ez-scenario-top">
+                                <span class="ez-scenario-days">14 日</span>
+                                <span class="ez-scenario-tag tag-long">長貨期 / 熱賣</span>
+                            </div>
+                            <div class="ez-scenario-title">長貨期行貨 / 重點新品</div>
+                            <p class="ez-scenario-desc">行貨 Lead time 較長（7–10 日）或重點推廣爆品，預留充裕安全量</p>
+                        </button>
+                    </div>
+                    <div class="ez-formula-strip" id="ezFormulaStrip">
+                        <span>📐 目標總 Safety Qty ＝ Target Qty ÷ 30 × <strong id="ezFormulaDays">7</strong> 日 ＝ <strong id="ezFormulaResult">—</strong> 件</span>
+                    </div>
+                </section>
+
+                <!-- 步驟 3：有無特定店舖不派？ -->
+                <section class="ez-card">
+                    <div class="ez-step-header">
+                        <span class="ez-step-badge">3</span>
+                        <div>
+                            <h2 class="ez-step-title">有無特定店舖不派？ <span class="ez-optional-tag">預設全派（<span id="ezTotalStoreCount">95</span> 間）</span></h2>
+                            <p class="ez-step-desc">不派的店舖 Safety Qty 會設為 <strong>0</strong>，匯出 Excel 時會自動標記 <strong>ND</strong> 提醒記得做 ND；其餘有貨店舖標記 <strong>RF</strong></p>
+                        </div>
+                    </div>
+
+                    <!-- 快捷一鍵排除 -->
+                    <div class="ez-exclude-shortcuts">
+                        <span class="ez-quick-label">一鍵不派：</span>
+                        <button type="button" class="ez-shortcut-btn" id="ezExcludeSaleBtn" data-shortcut="sale">🚫 特賣場 (HB41)</button>
+                        <button type="button" class="ez-shortcut-btn" id="ezExcludeSpecialBtn" data-shortcut="special">⭐ 需特別關注</button>
+                        <button type="button" class="ez-shortcut-btn" id="ezExcludeMoBtn" data-shortcut="MO">🇲🇴 澳門全部 (MO)</button>
+                        <button type="button" class="ez-shortcut-btn" id="ezExcludeHkBtn" data-shortcut="HK">🇭🇰 香港全部 (HK)</button>
+                        <button type="button" class="ez-shortcut-btn" id="ezExcludeClassDBtn" data-shortcut="classD">D 級店舖</button>
+                        <select id="ezExcludeOmSelect" class="ez-om-select" aria-label="按 OM 加入不派">
+                            <option value="">＋ 按 OM 整組不派...</option>
+                        </select>
+                        <button type="button" class="ez-shortcut-btn ez-shortcut-clear" id="ezClearExcludedBtn" style="display:none;">↺ 恢復全部照派</button>
+                    </div>
+
+                    <!-- 搜尋或貼上店舖代號 -->
+                    <div class="ez-exclude-search-row">
+                        <div class="ez-search-box">
+                            <input type="text" id="ezExcludeInput" class="ez-input" placeholder="搜尋店舖代號／店名，或直接貼上多個代號（如 HB41, HA19, HA37）" autocomplete="off">
+                            <div class="ez-autocomplete-list" id="ezAutocompleteList" style="display:none;"></div>
+                        </div>
+                        <button type="button" class="btn btn-warning ez-add-exclude-btn" id="ezAddExcludeBtn">＋ 加入不派</button>
+                        <button type="button" class="btn btn-secondary ez-toggle-picker-btn" id="ezTogglePickerBtn">📋 展開店舖名單點選</button>
+                    </div>
+
+                    <!-- 已設為不派的店舖 Chips -->
+                    <div class="ez-excluded-chips-wrap" id="ezExcludedChipsWrap">
+                        <span class="ez-all-active-hint" id="ezAllActiveHint">✅ 目前全部店舖照派（未設定不派店舖）</span>
+                        <div class="ez-chips-list" id="ezExcludedChips"></div>
+                    </div>
+
+                    <!-- 可展開的 95 店快速點選清單 -->
+                    <div class="ez-store-picker" id="ezStorePicker" style="display:none;">
+                        <div class="ez-picker-header">
+                            <span>點擊店舖切換「派貨 / 不派 (ND)」（紅色＝不派）</span>
+                            <input type="text" id="ezPickerFilter" class="ez-picker-filter" placeholder="過濾名單...">
+                        </div>
+                        <div class="ez-picker-grid" id="ezPickerGrid"></div>
+                    </div>
+                </section>
+
+                <!-- 步驟 4：結果摘要與匯出 / 剪貼 -->
+                <section class="ez-card ez-result-card">
+                    <div class="ez-result-header">
+                        <div class="ez-kpi-strip">
+                            <div class="ez-kpi">
+                                <span class="ez-kpi-label">目標總 Safety</span>
+                                <strong class="ez-kpi-val" id="ezKpiTarget">—</strong>
+                            </div>
+                            <div class="ez-kpi ez-kpi-primary">
+                                <span class="ez-kpi-label">實際總 Safety</span>
+                                <strong class="ez-kpi-val" id="ezKpiActual">0</strong>
+                            </div>
+                            <div class="ez-kpi ez-kpi-rf">
+                                <span class="ez-kpi-label">派貨店 (RF)</span>
+                                <strong class="ez-kpi-val" id="ezKpiRf">0</strong>
+                            </div>
+                            <div class="ez-kpi ez-kpi-nd">
+                                <span class="ez-kpi-label">不派店 (ND)</span>
+                                <strong class="ez-kpi-val" id="ezKpiNd">0</strong>
+                            </div>
+                        </div>
+                        <div class="ez-export-actions">
+                            <button type="button" id="ezCopyBtn" class="btn btn-info ez-action-btn" title="複製 RF 店舖的 SKU、Site Code、Safety Qty（Tab 分隔，可直接貼到 Excel 或系統）">📋 複製 RF 剪貼欄</button>
+                            <button type="button" id="ezExportExcelBtn" class="btn btn-apply ez-action-btn ez-action-primary">📊 匯出 Excel (.xlsx)</button>
+                        </div>
+                    </div>
+
+                    <div class="ez-compliance-note">
+                        ⚠️ 內部測試中，請核對數值；更改 Safety Stock 須於 <strong>X:/to RP team</strong> 填寫申請表。Excel 欄位順序：<strong>SKU → Site Code → Safety Qty → 店舖名稱 → 類別 → Class → RF/ND</strong>（方便直接剪貼，RF 排前、ND 排後）。
+                    </div>
+
+                    <!-- 表格過濾列 -->
+                    <div class="ez-table-toolbar">
+                        <div class="ez-filter-tabs" id="ezStatusFilterTabs">
+                            <button type="button" class="ez-ftab active" data-status="all">全部 (<span id="ezCountAll">0</span>)</button>
+                            <button type="button" class="ez-ftab" data-status="RF">✅ 只看 RF (<span id="ezCountRf">0</span>)</button>
+                            <button type="button" class="ez-ftab" data-status="ND">🚫 只看 ND (<span id="ezCountNd">0</span>)</button>
+                        </div>
+                        <div class="ez-table-tools-right">
+                            <input type="text" id="ezTableSearch" class="ez-table-search" placeholder="搜尋代號 / 店名 / OM...">
+                            <button type="button" id="ezResetManualBtn" class="btn btn-secondary btn-sm" style="display:none;">↺ 重設手動修改</button>
+                        </div>
+                    </div>
+
+                    <!-- 即時預覽表格（所見即所得） -->
+                    <div class="ez-table-wrap">
+                        <table class="ez-table" id="ezPreviewTable">
+                            <thead>
+                                <tr>
+                                    <th style="width:14%">SKU</th>
+                                    <th style="width:10%">Site Code</th>
+                                    <th style="width:12%" class="ez-th-num">Safety Qty ✎</th>
+                                    <th style="width:16%">店舖名稱</th>
+                                    <th style="width:11%">類別</th>
+                                    <th style="width:8%">Class</th>
+                                    <th style="width:9%">RF / ND</th>
+                                    <th style="width:7%">區域</th>
+                                    <th style="width:6%">面積</th>
+                                    <th style="width:7%">OM</th>
+                                </tr>
+                            </thead>
+                            <tbody id="ezPreviewBody">
+                                <tr>
+                                    <td colspan="10" class="ez-empty-cell">
+                                        👆 請於上方步驟 1 輸入 <strong>Target Qty</strong>（月銷售目標），系統會立即自動計算各店 Safety Qty 及 RF / ND 標記
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </section>
+            </div>
+        </div><!-- /tab-easy -->
+
+        <!-- ===== 分頁：進階設定與對照表（原有完整計算器）===== -->
+        <div class="tab-panel" id="tab-calculator">
             <!-- Safety Stock 對照表 -->
             <section class="section matrix-section">
                 <h2>📋 Safety Stock 對照表</h2>

@@ -1,8 +1,8 @@
 // ==================== 應用版本：頁尾顯示用 ====================
 // 每次 push / 發佈前請手動遞增，方便確認線上是否已更新。
 // 單一來源：index.html 頁尾由 app.js 讀取此處渲染。
-const APP_VERSION = 'v1.5.3';
-const APP_BUILD_DATE = '2026-12-02';
+const APP_VERSION = 'v2.0.0';
+const APP_BUILD_DATE = '2026-12-08';
 
 // ==================== 配置文件：店鋪和Safety Stock參數 ====================
 // 此文件存儲所有的店鋪名單和Safety Stock參數配置

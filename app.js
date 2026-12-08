@@ -82,6 +82,16 @@ class SafetyStockCalculator {
         this._calcDebounce = null;
         this._eventsBound = false;
         this._matrixEditBound = false;
+
+        // 簡易計算模式 (Easy Mode) 狀態
+        this.ezSku = '';
+        this.ezTargetQty = 0;
+        this.ezDays = 7;
+        this.ezExcludedSites = new Set();
+        this.ezManualOverrides = {};
+        this.ezStatusFilter = 'all';
+        this.ezSearchText = '';
+        this.ezRows = [];
         
         this.init();
     }
@@ -108,6 +118,8 @@ class SafetyStockCalculator {
         setTimeout(() => this.updateTargetSafetyStock(), 100);
         // 初始化分頁切換與快速報表
         this.initTabNavigation();
+        // 初始化簡易計算模式（預設首頁）
+        this.initEasyMode();
         // 一屏優化：預設自動預覽一次 + 綁定駕駛艙 + 對照表直接編輯
         setTimeout(() => {
             try { this.previewWeights({ silent: true }); } catch (e) {}
@@ -5328,9 +5340,14 @@ class SafetyStockCalculator {
                 document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
                 const panel = document.getElementById(`tab-${tabId}`);
                 if (panel) panel.classList.add('active');
+                // 簡易模式隱藏進階模式切換列與駕駛艙，保持畫面極簡
+                const advBar = document.getElementById('advancedOnlyBar');
+                if (advBar) advBar.style.display = tabId === 'easy' ? 'none' : '';
                 // 初次切換到快速報表時渲染數據
                 if (tabId === 'quickReport') {
                     this.renderQuickReport();
+                } else if (tabId === 'easy') {
+                    this.ezRecalculate();
                 }
             });
         });
@@ -5825,6 +5842,823 @@ class SafetyStockCalculator {
             });
         }
         return aoa;
+    }
+
+    // ==================== 簡易計算模式 (Easy Mode / 傻仔式介面) ====================
+
+    initEasyMode() {
+        this.ezLoadState();
+        this.ezPopulateOmSelect();
+        this.ezBindEvents();
+        this.ezSyncInputsToUI();
+        this.ezRenderExcludedUI();
+        this.ezRecalculate();
+    }
+
+    ezGetScenarioMeta(days) {
+        const map = {
+            5: { label: '5 日 — 倉貨標準（Lead time 2–4 日）', short: '倉貨標準' },
+            7: { label: '7 日 — 正常業務標準（包 Display Safety）', short: '穩陣標準' },
+            10: { label: '10 日 — 行貨標準（Lead time 通常 5 日）', short: '行貨標準' },
+            14: { label: '14 日 — 長貨期行貨 / 重點新品（Lead time 5–10 日）', short: '長貨期 / 熱賣' }
+        };
+        return map[days] || { label: `${days} 日`, short: `${days} 日` };
+    }
+
+    ezFormatTypeLabel(type) {
+        const map = { T: 'T (遊客)', M: 'M (混合)', L: 'L (本地)' };
+        return map[type] || (type || 'M (混合)');
+    }
+
+    ezSaveState() {
+        try {
+            const payload = {
+                sku: this.ezSku,
+                targetQty: this.ezTargetQty,
+                days: this.ezDays,
+                excluded: Array.from(this.ezExcludedSites)
+            };
+            localStorage.setItem('safetyStock_easyMode_v1', JSON.stringify(payload));
+        } catch (e) {}
+    }
+
+    ezLoadState() {
+        try {
+            const raw = localStorage.getItem('safetyStock_easyMode_v1');
+            if (!raw) return;
+            const data = JSON.parse(raw);
+            if (typeof data.sku === 'string') this.ezSku = data.sku;
+            if (typeof data.targetQty === 'number' && data.targetQty >= 0) this.ezTargetQty = data.targetQty;
+            if ([5, 7, 10, 14].includes(Number(data.days))) this.ezDays = Number(data.days);
+            if (Array.isArray(data.excluded)) {
+                const validSites = new Set(this.stores.map(s => s.Site));
+                this.ezExcludedSites = new Set(data.excluded.filter(site => validSites.has(site)));
+            }
+        } catch (e) {}
+    }
+
+    ezSyncInputsToUI() {
+        const skuEl = document.getElementById('ezSkuInput');
+        if (skuEl) skuEl.value = this.ezSku;
+        const qtyEl = document.getElementById('ezTargetQty');
+        if (qtyEl) qtyEl.value = this.ezTargetQty > 0 ? this.ezTargetQty : '';
+        const totalEl = document.getElementById('ezTotalStoreCount');
+        if (totalEl) totalEl.textContent = String(this.stores.length);
+        document.querySelectorAll('#ezScenarioGrid .ez-scenario-card').forEach(card => {
+            const isMatch = Number(card.dataset.days) === this.ezDays;
+            card.classList.toggle('active', isMatch);
+            card.setAttribute('aria-checked', isMatch ? 'true' : 'false');
+        });
+    }
+
+    ezPopulateOmSelect() {
+        const select = document.getElementById('ezExcludeOmSelect');
+        if (!select) return;
+        select.innerHTML = '<option value="">＋ 按 OM 整組不派...</option>';
+        const oms = [...new Set(this.stores.map(s => s.OM).filter(Boolean))].sort();
+        oms.forEach(om => {
+            const count = this.stores.filter(s => s.OM === om).length;
+            const opt = document.createElement('option');
+            opt.value = om;
+            opt.textContent = `排除 ${om} (${count}間)`;
+            select.appendChild(opt);
+        });
+    }
+
+    ezBindEvents() {
+        if (this._ezEventsBound) return;
+        this._ezEventsBound = true;
+
+        // Step 1: SKU & Target Qty
+        document.getElementById('ezSkuInput')?.addEventListener('input', (e) => {
+            this.ezSku = e.target.value.trim();
+            this.ezSaveState();
+            this.ezRenderTable();
+        });
+
+        document.getElementById('ezTargetQty')?.addEventListener('input', (e) => {
+            const val = parseFloat(e.target.value);
+            this.ezTargetQty = Number.isFinite(val) && val > 0 ? Math.round(val) : 0;
+            this.ezSaveState();
+            this.ezRecalculate();
+        });
+
+        // 快捷月銷量按鈕
+        document.querySelectorAll('[data-ez-qty]').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const qty = parseInt(btn.dataset.ezQty, 10) || 0;
+                this.ezTargetQty = qty;
+                const qtyEl = document.getElementById('ezTargetQty');
+                if (qtyEl) qtyEl.value = qty;
+                this.ezSaveState();
+                this.ezRecalculate();
+            });
+        });
+
+        // Step 2: 情景日數卡片
+        document.querySelectorAll('#ezScenarioGrid .ez-scenario-card').forEach(card => {
+            card.addEventListener('click', () => {
+                const days = parseInt(card.dataset.days, 10) || 7;
+                this.ezDays = days;
+                document.querySelectorAll('#ezScenarioGrid .ez-scenario-card').forEach(c => {
+                    const active = c === card;
+                    c.classList.toggle('active', active);
+                    c.setAttribute('aria-checked', active ? 'true' : 'false');
+                });
+                this.ezSaveState();
+                this.ezRecalculate();
+            });
+        });
+
+        // Step 3: 快捷一鍵不派按鈕
+        const toggleSitesGroup = (sites) => {
+            if (!sites.length) return;
+            const allExcluded = sites.every(site => this.ezExcludedSites.has(site));
+            sites.forEach(site => {
+                if (allExcluded) this.ezExcludedSites.delete(site);
+                else this.ezExcludedSites.add(site);
+            });
+            this.ezSaveState();
+            this.ezRenderExcludedUI();
+            this.ezRecalculate();
+        };
+
+        document.getElementById('ezExcludeSaleBtn')?.addEventListener('click', () => {
+            const sites = this.stores.filter(s => Boolean(getSaleStoreNote(s.Site))).map(s => s.Site);
+            toggleSitesGroup(sites);
+        });
+        document.getElementById('ezExcludeSpecialBtn')?.addEventListener('click', () => {
+            const sites = this.stores.filter(s => isSpecialAttentionStore(s)).map(s => s.Site);
+            toggleSitesGroup(sites);
+        });
+        document.getElementById('ezExcludeMoBtn')?.addEventListener('click', () => {
+            const sites = this.stores.filter(s => s.Regional === 'MO').map(s => s.Site);
+            toggleSitesGroup(sites);
+        });
+        document.getElementById('ezExcludeHkBtn')?.addEventListener('click', () => {
+            const sites = this.stores.filter(s => s.Regional === 'HK').map(s => s.Site);
+            toggleSitesGroup(sites);
+        });
+        document.getElementById('ezExcludeClassDBtn')?.addEventListener('click', () => {
+            const sites = this.stores.filter(s => s.Class === 'D').map(s => s.Site);
+            toggleSitesGroup(sites);
+        });
+        document.getElementById('ezExcludeOmSelect')?.addEventListener('change', (e) => {
+            const om = e.target.value;
+            if (!om) return;
+            this.stores.filter(s => s.OM === om).forEach(s => this.ezExcludedSites.add(s.Site));
+            e.target.value = '';
+            this.ezSaveState();
+            this.ezRenderExcludedUI();
+            this.ezRecalculate();
+        });
+        document.getElementById('ezClearExcludedBtn')?.addEventListener('click', () => {
+            this.ezExcludedSites.clear();
+            this.ezSaveState();
+            this.ezRenderExcludedUI();
+            this.ezRecalculate();
+        });
+
+        // 搜尋與批量貼上不派店舖
+        const excludeInput = document.getElementById('ezExcludeInput');
+        const acList = document.getElementById('ezAutocompleteList');
+
+        excludeInput?.addEventListener('input', () => {
+            this.ezRenderAutocomplete(excludeInput.value);
+        });
+        excludeInput?.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                this.ezAddExcludeFromInput();
+            }
+        });
+        document.addEventListener('click', (e) => {
+            if (acList && !e.target.closest('.ez-search-box')) {
+                acList.style.display = 'none';
+            }
+        });
+        document.getElementById('ezAddExcludeBtn')?.addEventListener('click', () => {
+            this.ezAddExcludeFromInput();
+        });
+
+        // 展開/收起 95 店快速點選清單
+        document.getElementById('ezTogglePickerBtn')?.addEventListener('click', () => {
+            const picker = document.getElementById('ezStorePicker');
+            if (!picker) return;
+            const willOpen = picker.style.display === 'none';
+            picker.style.display = willOpen ? '' : 'none';
+            const btn = document.getElementById('ezTogglePickerBtn');
+            if (btn) btn.textContent = willOpen ? '▲ 收起店舖名單' : '📋 展開店舖名單點選';
+            if (willOpen) this.ezRenderPickerGrid();
+        });
+
+        document.getElementById('ezPickerFilter')?.addEventListener('input', () => {
+            this.ezRenderPickerGrid();
+        });
+
+        // Step 4: 篩選分頁、搜尋、重設手動值、複製與匯出 Excel
+        document.querySelectorAll('#ezStatusFilterTabs .ez-ftab').forEach(btn => {
+            btn.addEventListener('click', () => {
+                this.ezStatusFilter = btn.dataset.status || 'all';
+                document.querySelectorAll('#ezStatusFilterTabs .ez-ftab').forEach(b => {
+                    b.classList.toggle('active', b === btn);
+                });
+                this.ezRenderTable();
+            });
+        });
+
+        document.getElementById('ezTableSearch')?.addEventListener('input', (e) => {
+            this.ezSearchText = e.target.value.trim().toLowerCase();
+            this.ezRenderTable();
+        });
+
+        document.getElementById('ezResetManualBtn')?.addEventListener('click', () => {
+            this.ezManualOverrides = {};
+            this.ezRecalculate();
+            this.ezShowToast('↺ 已重設所有手動修改數值');
+        });
+
+        // 表格內直接修改 Safety Qty
+        document.getElementById('ezPreviewBody')?.addEventListener('change', (e) => {
+            const input = e.target.closest('.ez-qty-input');
+            if (!input) return;
+            const site = input.dataset.site;
+            if (!site) return;
+            const val = Math.max(0, Math.round(parseFloat(input.value) || 0));
+            this.ezManualOverrides[site] = val;
+            this.ezRecalculate();
+        });
+
+        document.getElementById('ezCopyBtn')?.addEventListener('click', () => this.ezCopyRfColumns());
+        document.getElementById('ezExportExcelBtn')?.addEventListener('click', () => this.ezExportExcel());
+    }
+
+    ezRenderAutocomplete(query) {
+        const acList = document.getElementById('ezAutocompleteList');
+        if (!acList) return;
+        const q = (query || '').trim().toLowerCase();
+        // 若包含分隔符（批量貼上模式），隱藏下拉
+        if (!q || /[\s,，;；\n]/.test(q)) {
+            acList.style.display = 'none';
+            return;
+        }
+        const matches = this.stores.filter(s =>
+            s.Site.toLowerCase().includes(q) || s.Shop.toLowerCase().includes(q)
+        ).slice(0, 10);
+
+        if (matches.length === 0) {
+            acList.style.display = 'none';
+            return;
+        }
+
+        acList.innerHTML = matches.map(s => {
+            const excluded = this.ezExcludedSites.has(s.Site);
+            return `<div class="ez-ac-item ${excluded ? 'is-excluded' : ''}" data-site="${escapeHtml(s.Site)}">
+                <span><strong>${escapeHtml(s.Site)}</strong> ${escapeHtml(s.Shop)}</span>
+                <span class="ez-ac-meta">${escapeHtml(s.Regional)} · ${escapeHtml(s.Class)}級 · ${escapeHtml(s.OM || '')} ${excluded ? '（已不派）' : '＋不派'}</span>
+            </div>`;
+        }).join('');
+
+        acList.querySelectorAll('.ez-ac-item').forEach(item => {
+            item.addEventListener('click', () => {
+                const site = item.dataset.site;
+                if (site) {
+                    this.ezExcludedSites.add(site);
+                    this.ezSaveState();
+                    this.ezRenderExcludedUI();
+                    this.ezRecalculate();
+                }
+                const inp = document.getElementById('ezExcludeInput');
+                if (inp) inp.value = '';
+                acList.style.display = 'none';
+            });
+        });
+
+        acList.style.display = '';
+    }
+
+    ezAddExcludeFromInput() {
+        const inp = document.getElementById('ezExcludeInput');
+        const acList = document.getElementById('ezAutocompleteList');
+        if (!inp) return;
+        const raw = inp.value.trim();
+        if (!raw) return;
+
+        const tokens = raw.split(/[\s,，;；、\n\r\t]+/).map(t => t.trim()).filter(Boolean);
+        let addedCount = 0;
+        const notFound = [];
+
+        tokens.forEach(token => {
+            const upper = token.toUpperCase();
+            const exactCode = this.stores.find(s => s.Site.toUpperCase() === upper);
+            if (exactCode) {
+                if (!this.ezExcludedSites.has(exactCode.Site)) addedCount++;
+                this.ezExcludedSites.add(exactCode.Site);
+                return;
+            }
+            const byName = this.stores.filter(s => s.Shop.toLowerCase().includes(token.toLowerCase()));
+            if (byName.length > 0) {
+                byName.forEach(s => {
+                    if (!this.ezExcludedSites.has(s.Site)) addedCount++;
+                    this.ezExcludedSites.add(s.Site);
+                });
+            } else {
+                notFound.push(token);
+            }
+        });
+
+        inp.value = '';
+        if (acList) acList.style.display = 'none';
+        this.ezSaveState();
+        this.ezRenderExcludedUI();
+        this.ezRecalculate();
+
+        if (addedCount > 0 && notFound.length === 0) {
+            this.ezShowToast(`🚫 已加入 ${addedCount} 間不派店舖 (ND)`);
+        } else if (notFound.length > 0) {
+            this.ezShowToast(`已加入 ${addedCount} 間；找不到：${notFound.slice(0, 5).join(', ')}`);
+        }
+    }
+
+    ezRenderExcludedUI() {
+        const chipsEl = document.getElementById('ezExcludedChips');
+        const allActiveHint = document.getElementById('ezAllActiveHint');
+        const clearBtn = document.getElementById('ezClearExcludedBtn');
+        const excludedCount = this.ezExcludedSites.size;
+
+        if (allActiveHint) allActiveHint.style.display = excludedCount === 0 ? '' : 'none';
+        if (clearBtn) clearBtn.style.display = excludedCount > 0 ? '' : 'none';
+
+        // 同步快捷鍵 active 狀態
+        const syncShortcut = (id, predicate) => {
+            const btn = document.getElementById(id);
+            if (!btn) return;
+            const group = this.stores.filter(predicate);
+            const active = group.length > 0 && group.every(s => this.ezExcludedSites.has(s.Site));
+            btn.classList.toggle('active', active);
+        };
+        syncShortcut('ezExcludeSaleBtn', s => Boolean(getSaleStoreNote(s.Site)));
+        syncShortcut('ezExcludeSpecialBtn', s => isSpecialAttentionStore(s));
+        syncShortcut('ezExcludeMoBtn', s => s.Regional === 'MO');
+        syncShortcut('ezExcludeHkBtn', s => s.Regional === 'HK');
+        syncShortcut('ezExcludeClassDBtn', s => s.Class === 'D');
+
+        if (chipsEl) {
+            const excludedStores = this.stores
+                .filter(s => this.ezExcludedSites.has(s.Site))
+                .sort((a, b) => a.Site.localeCompare(b.Site));
+
+            chipsEl.innerHTML = excludedStores.map(s =>
+                `<span class="ez-chip">
+                    <span>${escapeHtml(s.Site)} ${escapeHtml(s.Shop)}</span>
+                    <button type="button" class="ez-chip-remove" data-remove-site="${escapeHtml(s.Site)}" title="恢復派貨">×</button>
+                </span>`
+            ).join('');
+
+            chipsEl.querySelectorAll('.ez-chip-remove').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const site = btn.dataset.removeSite;
+                    if (site) {
+                        this.ezExcludedSites.delete(site);
+                        this.ezSaveState();
+                        this.ezRenderExcludedUI();
+                        this.ezRecalculate();
+                    }
+                });
+            });
+        }
+
+        const picker = document.getElementById('ezStorePicker');
+        if (picker && picker.style.display !== 'none') {
+            this.ezRenderPickerGrid();
+        }
+    }
+
+    ezRenderPickerGrid() {
+        const grid = document.getElementById('ezPickerGrid');
+        if (!grid) return;
+        const filter = (document.getElementById('ezPickerFilter')?.value || '').trim().toLowerCase();
+        const list = this.stores.filter(s =>
+            !filter ||
+            s.Site.toLowerCase().includes(filter) ||
+            s.Shop.toLowerCase().includes(filter) ||
+            (s.OM || '').toLowerCase().includes(filter) ||
+            s.Regional.toLowerCase().includes(filter)
+        );
+
+        grid.innerHTML = list.map(s => {
+            const excluded = this.ezExcludedSites.has(s.Site);
+            return `<button type="button" class="ez-picker-item ${excluded ? 'excluded' : ''}" data-pick-site="${escapeHtml(s.Site)}">
+                <span><span class="ez-picker-code">${escapeHtml(s.Site)}</span> ${escapeHtml(s.Shop)}</span>
+                <span>${excluded ? 'ND' : s.Class}</span>
+            </button>`;
+        }).join('');
+
+        grid.querySelectorAll('.ez-picker-item').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const site = btn.dataset.pickSite;
+                if (!site) return;
+                if (this.ezExcludedSites.has(site)) this.ezExcludedSites.delete(site);
+                else this.ezExcludedSites.add(site);
+                this.ezSaveState();
+                this.ezRenderExcludedUI();
+                this.ezRecalculate();
+            });
+        });
+    }
+
+    /** 依指定有效店舖清單縮放對照表至目標總量（不改動進階模式狀態） */
+    ezScaleMatrixForStores(baseMatrix, targetTotal, activeStores) {
+        const regions = ['HK', 'MO'];
+        const categories = ['A', 'B', 'C', 'D'];
+        const types = ['T', 'M', 'L'];
+        const sizes = ['XL', 'L', 'M', 'S', 'XS'];
+
+        const counts = {};
+        activeStores.forEach(store => {
+            const type = store.Type || 'M';
+            const key = `${store.Regional}-${store.Class}-${type}-${store.Size}`;
+            counts[key] = (counts[key] || 0) + 1;
+        });
+
+        let currentTotal = 0;
+        const cells = [];
+        regions.forEach(region => {
+            categories.forEach(category => {
+                types.forEach(type => {
+                    sizes.forEach(size => {
+                        const value = baseMatrix?.[region]?.[category]?.[type]?.[size] ?? 0;
+                        const count = counts[`${region}-${category}-${type}-${size}`] || 0;
+                        currentTotal += count * value;
+                        cells.push({ region, category, type, size, count, value, base: 0, frac: 0 });
+                    });
+                });
+            });
+        });
+
+        if (currentTotal === 0 || targetTotal <= 0) {
+            return {};
+        }
+
+        const scale = targetTotal / currentTotal;
+        let appliedTotal = 0;
+        cells.forEach(cell => {
+            const scaled = cell.value * scale;
+            const base = Math.max(0, Math.floor(scaled));
+            cell.base = base;
+            cell.frac = scaled - base;
+            appliedTotal += cell.count * base;
+        });
+
+        let remaining = targetTotal - appliedTotal;
+        if (remaining > 0) {
+            const sorted = [...cells].filter(c => c.count > 0).sort((a, b) => {
+                if (b.frac !== a.frac) return b.frac - a.frac;
+                return b.count - a.count;
+            });
+            let safety = 0;
+            let idx = 0;
+            while (remaining > 0 && safety < 10000) {
+                safety++;
+                let found = false;
+                for (let i = 0; i < sorted.length; i++) {
+                    const candidate = sorted[(idx + i) % sorted.length];
+                    if (candidate.count <= remaining) {
+                        candidate.base += 1;
+                        remaining -= candidate.count;
+                        idx = (idx + i + 1) % sorted.length;
+                        found = true;
+                        break;
+                    }
+                }
+                if (!found) break;
+            }
+        }
+
+        const scaledMatrix = {};
+        cells.forEach(c => {
+            if (!scaledMatrix[c.region]) scaledMatrix[c.region] = {};
+            if (!scaledMatrix[c.region][c.category]) scaledMatrix[c.region][c.category] = {};
+            if (!scaledMatrix[c.region][c.category][c.type]) scaledMatrix[c.region][c.category][c.type] = {};
+            scaledMatrix[c.region][c.category][c.type][c.size] = c.base;
+        });
+        return scaledMatrix;
+    }
+
+    ezRecalculate() {
+        const targetQty = this.ezTargetQty || 0;
+        const days = this.ezDays || 7;
+        const targetTotal = targetQty > 0 ? Math.round((targetQty / 30) * days) : 0;
+
+        // 更新算式提示條
+        const fDays = document.getElementById('ezFormulaDays');
+        const fRes = document.getElementById('ezFormulaResult');
+        if (fDays) fDays.textContent = String(days);
+        if (fRes) fRes.textContent = targetTotal > 0 ? targetTotal.toLocaleString() : '—';
+
+        const activeStores = this.stores.filter(s => !this.ezExcludedSites.has(s.Site));
+        const baseMatrix = (this.safetyStockMatrix && this.safetyStockMatrix.HK)
+            ? this.safetyStockMatrix
+            : SAFETY_STOCK_MATRIX;
+        const scaledMatrix = targetTotal > 0
+            ? this.ezScaleMatrixForStores(baseMatrix, targetTotal, activeStores)
+            : {};
+
+        const rows = this.stores.map(store => {
+            const isExcluded = this.ezExcludedSites.has(store.Site);
+            const type = store.Type || 'M';
+            let autoQty = 0;
+            if (!isExcluded && targetTotal > 0) {
+                autoQty = scaledMatrix?.[store.Regional]?.[store.Class]?.[type]?.[store.Size] ?? 0;
+            }
+            const hasManual = Object.prototype.hasOwnProperty.call(this.ezManualOverrides, store.Site);
+            const safetyQty = hasManual ? this.ezManualOverrides[store.Site] : autoQty;
+            const status = safetyQty > 0 ? 'RF' : 'ND';
+            const notes = [];
+            if (isExcluded) notes.push('不派(已排除)');
+            if (getSaleStoreNote(store.Site)) notes.push('特賣場');
+            if (isSpecialAttentionStore(store)) notes.push('需特別關注');
+
+            return {
+                store,
+                site: store.Site,
+                shop: store.Shop,
+                region: store.Regional,
+                type,
+                typeLabel: this.ezFormatTypeLabel(type),
+                storeClass: store.Class,
+                size: store.Size,
+                om: store.OM || '',
+                safetyQty,
+                status,
+                isExcluded,
+                hasManual,
+                note: notes.join(' / ')
+            };
+        });
+
+        // RF 排前（按 Site Code 排序），ND 排後（按 Site Code 排序），方便剪貼
+        rows.sort((a, b) => {
+            if (a.status !== b.status) return a.status === 'RF' ? -1 : 1;
+            return a.site.localeCompare(b.site);
+        });
+
+        this.ezRows = rows;
+
+        // 更新 KPI
+        const rfCount = rows.filter(r => r.status === 'RF').length;
+        const ndCount = rows.length - rfCount;
+        const actualTotal = rows.reduce((sum, r) => sum + r.safetyQty, 0);
+
+        const setEl = (id, text) => {
+            const el = document.getElementById(id);
+            if (el) el.textContent = text;
+        };
+        setEl('ezKpiTarget', targetTotal > 0 ? targetTotal.toLocaleString() : '—');
+        setEl('ezKpiActual', actualTotal.toLocaleString());
+        setEl('ezKpiRf', String(rfCount));
+        setEl('ezKpiNd', String(ndCount));
+        setEl('ezCountAll', String(rows.length));
+        setEl('ezCountRf', String(rfCount));
+        setEl('ezCountNd', String(ndCount));
+
+        const resetBtn = document.getElementById('ezResetManualBtn');
+        if (resetBtn) {
+            resetBtn.style.display = Object.keys(this.ezManualOverrides).length > 0 ? '' : 'none';
+        }
+
+        this.ezRenderTable();
+    }
+
+    ezRenderTable() {
+        const tbody = document.getElementById('ezPreviewBody');
+        if (!tbody) return;
+
+        const hasData = this.ezTargetQty > 0 || Object.keys(this.ezManualOverrides).length > 0;
+        if (!hasData) {
+            tbody.innerHTML = `<tr>
+                <td colspan="10" class="ez-empty-cell">
+                    👆 請於上方步驟 1 輸入 <strong>Target Qty</strong>（月銷售目標），系統會立即自動計算各店 Safety Qty 及 RF / ND 標記
+                </td>
+            </tr>`;
+            return;
+        }
+
+        const q = this.ezSearchText;
+        const filtered = this.ezRows.filter(r => {
+            if (this.ezStatusFilter !== 'all' && r.status !== this.ezStatusFilter) return false;
+            if (q) {
+                const hay = `${r.site} ${r.shop} ${r.om} ${r.region} ${r.storeClass} ${r.typeLabel} ${r.status}`.toLowerCase();
+                if (!hay.includes(q)) return false;
+            }
+            return true;
+        });
+
+        if (filtered.length === 0) {
+            tbody.innerHTML = `<tr><td colspan="10" class="ez-empty-cell">沒有符合條件的店舖</td></tr>`;
+            return;
+        }
+
+        const skuDisplay = this.ezSku ? escapeHtml(this.ezSku) : '<span style="opacity:0.45">—</span>';
+
+        tbody.innerHTML = filtered.map(r => {
+            const badge = r.status === 'RF'
+                ? '<span class="ez-badge-rf">RF</span>'
+                : '<span class="ez-badge-nd">ND</span>';
+            const specialIcon = isSpecialAttentionStore(r.store)
+                ? ` <span title="${escapeHtml(specialAttentionTitle())}">⭐</span>`
+                : '';
+            const saleIcon = getSaleStoreNote(r.site)
+                ? ' <span title="特賣場：新產品一般無須派貨">🏷️</span>'
+                : '';
+            return `<tr class="${r.status === 'ND' ? 'ez-row-nd' : ''}">
+                <td class="ez-cell-mono">${skuDisplay}</td>
+                <td class="ez-cell-mono">${escapeHtml(r.site)}</td>
+                <td class="ez-cell-qty">
+                    <input type="number" min="0" step="1" class="ez-qty-input ${r.hasManual ? 'is-manual' : ''}" data-site="${escapeHtml(r.site)}" value="${r.safetyQty}" aria-label="${escapeHtml(r.site)} Safety Qty">
+                </td>
+                <td>${escapeHtml(r.shop)}${saleIcon}${specialIcon}</td>
+                <td>${escapeHtml(r.typeLabel)}</td>
+                <td><strong>${escapeHtml(r.storeClass)}</strong></td>
+                <td>${badge}</td>
+                <td>${escapeHtml(r.region)}</td>
+                <td>${escapeHtml(r.size)}</td>
+                <td>${escapeHtml(r.om)}</td>
+            </tr>`;
+        }).join('');
+    }
+
+    ezCopyRfColumns() {
+        const rfRows = this.ezRows.filter(r => r.status === 'RF');
+        if (rfRows.length === 0) {
+            alert('目前未有 RF（Safety Qty > 0）店舖，請先輸入 Target Qty。');
+            return;
+        }
+        const lines = rfRows.map(r => `${this.ezSku}\t${r.site}\t${r.safetyQty}`);
+        const text = lines.join('\n');
+
+        const onSuccess = () => this.ezShowToast(`📋 已複製 ${rfRows.length} 間 RF 店舖（SKU / Site Code / Safety Qty）`);
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(text).then(onSuccess).catch(() => this.ezFallbackCopy(text, onSuccess));
+        } else {
+            this.ezFallbackCopy(text, onSuccess);
+        }
+    }
+
+    ezFallbackCopy(text, onSuccess) {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.left = '-9999px';
+        document.body.appendChild(ta);
+        ta.select();
+        try {
+            document.execCommand('copy');
+            if (onSuccess) onSuccess();
+        } catch (e) {
+            alert('複製失敗，請改用「匯出 Excel」功能。');
+        } finally {
+            document.body.removeChild(ta);
+        }
+    }
+
+    ezExportCsvFallback() {
+        const header = ['SKU', 'Site Code', 'Safety Qty', '店舖名稱', '類別', 'Class', 'RF/ND', '區域', '面積', 'OM', '備註'];
+        const esc = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
+        const lines = [header.map(esc).join(',')];
+        this.ezRows.forEach(r => {
+            lines.push([
+                this.ezSku, r.site, r.safetyQty, r.shop, r.typeLabel,
+                r.storeClass, r.status, r.region, r.size, r.om, r.note
+            ].map(esc).join(','));
+        });
+        const csv = '\uFEFF' + lines.join('\r\n');
+        const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+        const safeSku = this.ezSku ? `${this.ezSku.replace(/[^a-zA-Z0-9_-]/g, '')}_` : '';
+        const now = new Date();
+        const dateStr = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}`;
+        this.downloadBlob(blob, `SafetyStock_${safeSku}${this.ezDays}d_${dateStr}.csv`);
+    }
+
+    ezExportExcel() {
+        const hasData = this.ezTargetQty > 0 || Object.keys(this.ezManualOverrides).length > 0;
+        if (!hasData) {
+            alert('請先輸入 Target Qty（月銷售目標）再匯出 Excel。');
+            return;
+        }
+
+        if (!this.handleMissingXLSX(() => this.ezExportCsvFallback(), '簡易計算 Excel 匯出')) {
+            return;
+        }
+
+        const wb = XLSX.utils.book_new();
+        const now = new Date();
+        const hkTime = new Intl.DateTimeFormat('zh-TW', {
+            timeZone: 'Asia/Hong_Kong',
+            year: 'numeric', month: '2-digit', day: '2-digit',
+            hour: '2-digit', minute: '2-digit', second: '2-digit'
+        }).format(now);
+
+        // Sheet 1: 剪貼清單（第 1 列直接係標題，方便直接剪貼 SKU / Site Code / Safety Qty）
+        const mainAoa = [
+            ['SKU', 'Site Code', 'Safety Qty', '店舖名稱', '類別', 'Class', 'RF/ND', '區域', '面積', 'OM', '備註']
+        ];
+        this.ezRows.forEach(r => {
+            mainAoa.push([
+                this.ezSku,
+                r.site,
+                r.safetyQty,
+                r.shop,
+                r.typeLabel,
+                r.storeClass,
+                r.status,
+                r.region,
+                r.size,
+                r.om,
+                r.note
+            ]);
+        });
+
+        const wsMain = XLSX.utils.aoa_to_sheet(mainAoa);
+        wsMain['!cols'] = [
+            { wch: 16 }, // SKU
+            { wch: 11 }, // Site Code
+            { wch: 12 }, // Safety Qty
+            { wch: 16 }, // 店舖名稱
+            { wch: 11 }, // 類別
+            { wch: 8 },  // Class
+            { wch: 9 },  // RF/ND
+            { wch: 7 },  // 區域
+            { wch: 7 },  // 面積
+            { wch: 10 }, // OM
+            { wch: 18 }  // 備註
+        ];
+        XLSX.utils.book_append_sheet(wb, wsMain, 'Safety Stock 剪貼清單');
+
+        // Sheet 2: 計算摘要
+        const rfCount = this.ezRows.filter(r => r.status === 'RF').length;
+        const ndCount = this.ezRows.length - rfCount;
+        const actualTotal = this.ezRows.reduce((s, r) => s + r.safetyQty, 0);
+        const targetTotal = Math.round((this.ezTargetQty / 30) * this.ezDays);
+        const scenario = this.ezGetScenarioMeta(this.ezDays);
+
+        const summaryAoa = [
+            ['New SKU Safety Stock 計算摘要'],
+            [],
+            ['項目', '數值'],
+            ['SKU 編號', this.ezSku || '（未填寫）'],
+            ['月銷售目標 (Target Qty)', this.ezTargetQty],
+            ['Safety Stock 日數', `${this.ezDays} 日`],
+            ['選用情景', scenario.label],
+            ['目標總 Safety Qty', targetTotal],
+            ['實際總 Safety Qty', actualTotal],
+            ['派貨店舖數 (RF)', rfCount],
+            ['不派店舖數 (ND)', ndCount],
+            ['總店舖數', this.ezRows.length],
+            ['生成時間 (HK)', hkTime]
+        ];
+        const wsSummary = XLSX.utils.aoa_to_sheet(summaryAoa);
+        wsSummary['!cols'] = [{ wch: 24 }, { wch: 42 }];
+        XLSX.utils.book_append_sheet(wb, wsSummary, '計算摘要');
+
+        // Sheet 3: OM 彙總
+        const omMap = {};
+        this.ezRows.forEach(r => {
+            const om = r.om || '未分配';
+            if (!omMap[om]) omMap[om] = { om, rf: 0, nd: 0, qty: 0 };
+            if (r.status === 'RF') omMap[om].rf++;
+            else omMap[om].nd++;
+            omMap[om].qty += r.safetyQty;
+        });
+        const omAoa = [['營運經理 (OM)', '派貨店數 (RF)', '不派店數 (ND)', 'Safety Qty 總計', '佔比']];
+        Object.values(omMap).sort((a, b) => b.qty - a.qty).forEach(item => {
+            const pct = actualTotal > 0 ? ((item.qty / actualTotal) * 100).toFixed(1) + '%' : '0%';
+            omAoa.push([item.om, item.rf, item.nd, item.qty, pct]);
+        });
+        omAoa.push(['合計', rfCount, ndCount, actualTotal, '100%']);
+        const wsOm = XLSX.utils.aoa_to_sheet(omAoa);
+        wsOm['!cols'] = [{ wch: 16 }, { wch: 14 }, { wch: 14 }, { wch: 16 }, { wch: 10 }];
+        XLSX.utils.book_append_sheet(wb, wsOm, 'OM彙總');
+
+        const safeSku = this.ezSku ? `${this.ezSku.replace(/[^a-zA-Z0-9_-]/g, '')}_` : '';
+        const dateStr = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}`;
+        const fileName = `SafetyStock_${safeSku}${this.ezDays}d_${dateStr}.xlsx`;
+        XLSX.writeFile(wb, fileName);
+        this.ezShowToast(`✅ 已匯出 Excel：${fileName}`);
+    }
+
+    ezShowToast(message) {
+        if (typeof this.showToast === 'function') {
+            this.showToast(message);
+            return;
+        }
+        const existing = document.querySelector('.ez-toast');
+        if (existing) existing.remove();
+        const el = document.createElement('div');
+        el.className = 'ez-toast';
+        el.textContent = message;
+        document.body.appendChild(el);
+        setTimeout(() => el.remove(), 2800);
     }
 }
 
