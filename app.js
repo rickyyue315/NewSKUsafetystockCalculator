@@ -23,6 +23,11 @@ function getSaleStoreNote(site) {
     return (site && table[site]) ? table[site] : null;
 }
 
+function isBorderStore(site) {
+    const list = (typeof BORDER_STORE_SITES !== 'undefined' && Array.isArray(BORDER_STORE_SITES)) ? BORDER_STORE_SITES : [];
+    return Boolean(site && list.includes(site));
+}
+
 // 店號圖示（store-code／om-store-code／QR 星號）的停駐提示：合併需特別關注註解與特賣場提示
 function storeIconTitle(store) {
     const parts = [];
@@ -735,9 +740,16 @@ class SafetyStockCalculator {
 
         // 計算和導出
         document.getElementById('calculateBtn')?.addEventListener('click', () => this.calculate());
+        document.getElementById('advCopyRfBtn')?.addEventListener('click', () => this.advCopyRfColumns());
         document.getElementById('exportBtn')?.addEventListener('click', () => this.exportToCSV());
-        document.getElementById('exportExcelBtn')?.addEventListener('click', () => this.exportToExcel());
-        document.getElementById('exportExcelWithFormulasBtn')?.addEventListener('click', () => this.exportToExcelWithFormulas());
+        document.getElementById('exportExcelBtn')?.addEventListener('click', () => {
+            if (this.summaryResults.length === 0) { alert('請先計算結果'); return; }
+            this.confirmAndRunExport(() => this.exportToExcel());
+        });
+        document.getElementById('exportExcelWithFormulasBtn')?.addEventListener('click', () => {
+            if (this.summaryResults.length === 0) { alert('請先計算結果'); return; }
+            this.confirmAndRunExport(() => this.exportToExcelWithFormulas());
+        });
         document.getElementById('exportConfigBtn')?.addEventListener('click', () => this.exportConfiguration());
         document.getElementById('importBtn')?.addEventListener('click', () => document.getElementById('importFile').click());
         document.getElementById('importFile')?.addEventListener('change', (e) => this.importConfiguration(e));
@@ -770,7 +782,8 @@ class SafetyStockCalculator {
         document.getElementById('cockpitCalcBtn')?.addEventListener('click', () => this.calculate());
         document.getElementById('cockpitExportBtn')?.addEventListener('click', () => {
             if (this.summaryResults.length === 0) this.calculate({ silent: true });
-            this.exportToExcel();
+            if (this.summaryResults.length === 0) { alert('請先選擇店舖並計算結果'); return; }
+            this.confirmAndRunExport(() => this.exportToExcel());
         });
         // 回到頂部浮動按鈕：捲動離開頂部超過一屏距離才顯示，在頂部時隱藏
         const backToTopBtn = document.getElementById('backToTopBtn');
@@ -3121,50 +3134,49 @@ class SafetyStockCalculator {
         });
         const dateTimeStr = hkFormatter.format(now);
 
-        // ========== 第一個工作表：店舖詳細清單 ==========
-        const detailData = [
-            ['店舖詳細清單'],
-            [`生成日期: ${dateTimeStr}`],
-            [],
-            ['HK/MO', '代號', '店舖', '類型代碼', '舖類', '貨場面積', 'Safety Stock', 'Carry', 'OM', '需特別關注']
-        ];
+        // ========== 第一個工作表：Safety Stock 剪貼清單（第 1 列直接為標題，方便剪貼，RF 排前、ND 排後） ==========
+        const skuVal = this.ezSku || '';
+        const selectedSiteMap = new Map(this.results.map(r => [r.code, r]));
+        const allExportRows = this.stores.map(store => {
+            const res = selectedSiteMap.get(store.Site);
+            const ss = res ? res.safetyStock : 0;
+            const status = ss > 0 ? 'RF' : 'ND';
+            const notes = [];
+            if (!res) notes.push('未選擇');
+            if (getSaleStoreNote(store.Site)) notes.push('特賣場');
+            if (isSpecialAttentionStore(store)) notes.push('需特別關注');
+            return {
+                sku: skuVal,
+                site: store.Site,
+                ss,
+                shop: store.Shop,
+                typeLabel: this.ezFormatTypeLabel(store.Type || 'M'),
+                storeClass: store.Class,
+                status,
+                region: store.Regional,
+                size: store.Size,
+                om: store.OM || '',
+                note: notes.join(' / ')
+            };
+        }).sort((a, b) => {
+            if (a.status !== b.status) return a.status === 'RF' ? -1 : 1;
+            return a.site.localeCompare(b.site);
+        });
 
-        this.results.forEach(result => {
-            const carry = result.safetyStock > 0 ? 'Y' : 'FALSE';
-            const store = this.storeMap.get(result.code);
-            const om = store ? store.OM : '';
-            const storeSize = store?.Size || result.size;
-            detailData.push([
-                result.region,
-                result.code,
-                result.name,
-                result.typeCode,
-                result.category,
-                storeSize,
-                result.safetyStock,
-                carry,
-                om,
-                isSpecialAttentionStore(store) ? '需特別關注' : ''
-            ]);
+        const detailData = [
+            ['SKU', 'Site Code', 'Safety Qty', '店舖名稱', '類別', 'Class', 'RF/ND', '區域', '面積', 'OM', '備註']
+        ];
+        allExportRows.forEach(r => {
+            detailData.push([r.sku, r.site, r.ss, r.shop, r.typeLabel, r.storeClass, r.status, r.region, r.size, r.om, r.note]);
         });
 
         const wsDetail = XLSX.utils.aoa_to_sheet(detailData);
-
-        // 設置欄寬
         wsDetail['!cols'] = [
-            { wch: 10 },  // HK/MO
-            { wch: 10 },  // 代號
-            { wch: 20 },  // 店舖
-            { wch: 12 },  // 類型代碼
-            { wch: 8 },   // 舖類
-            { wch: 12 },  // 貨場面積
-            { wch: 14 },  // Safety Stock
-            { wch: 10 },  // Carry
-            { wch: 12 },  // OM
-            { wch: 12 }   // 需特別關注
+            { wch: 16 }, { wch: 11 }, { wch: 12 }, { wch: 16 }, { wch: 11 },
+            { wch: 8 }, { wch: 9 }, { wch: 7 }, { wch: 7 }, { wch: 10 }, { wch: 18 }
         ];
 
-        XLSX.utils.book_append_sheet(wb, wsDetail, '店舖詳細清單');
+        XLSX.utils.book_append_sheet(wb, wsDetail, 'Safety Stock 剪貼清單');
 
         // ========== 第二個工作表：彙總表 ==========
         let totalStores = 0;
@@ -3172,7 +3184,8 @@ class SafetyStockCalculator {
 
         const summaryData = [
             ['Safety Stock 計算結果 - 彙總表'],
-            [`生成日期: ${dateTimeStr}`],
+            ['⚠️ 重要提示：此工具僅協助計算，並非直接申請！Buyer 更改 Safety Stock 必須於 X:/to RP team 填寫並提交申請表。'],
+            [`SKU: ${skuVal || '（未填寫）'}  |  生成日期: ${dateTimeStr}`],
             [],
             ['HK/MO', '舖類', '貨場面積', '類型代碼', '店舖數量', 'Safety Stock', 'ALL SHOP QTY', 'Carry']
         ];
@@ -5362,7 +5375,10 @@ class SafetyStockCalculator {
         document.getElementById('qrSelectAll')?.addEventListener('click', () => this.qrToggleAll(true));
         document.getElementById('qrDeselectAll')?.addEventListener('click', () => this.qrToggleAll(false));
         document.getElementById('qrCheckAll')?.addEventListener('change', (e) => this.qrToggleAll(e.target.checked));
-        document.getElementById('qrExportExcel')?.addEventListener('click', () => this.qrExportExcel());
+        document.getElementById('qrCopyRfBtn')?.addEventListener('click', () => this.qrCopyRfColumns());
+        document.getElementById('qrExportExcel')?.addEventListener('click', () => {
+            this.confirmAndRunExport(() => this.qrExportExcel());
+        });
 
         // 區域快速篩選
         document.querySelectorAll('.qr-filter-btn').forEach(btn => {
@@ -5372,8 +5388,20 @@ class SafetyStockCalculator {
             });
         });
 
-        // OM 下拉篩選
+        // 搜尋與進階下拉篩選（Class / 客源 / 面積 / OM）
+        document.getElementById('qrSearchInput')?.addEventListener('input', () => this.qrApplyFilters());
+        document.getElementById('qrClassFilter')?.addEventListener('change', () => this.qrApplyFilters());
+        document.getElementById('qrTypeFilter')?.addEventListener('change', () => this.qrApplyFilters());
+        document.getElementById('qrSizeFilter')?.addEventListener('change', () => this.qrApplyFilters());
         document.getElementById('qrOmFilter')?.addEventListener('change', () => this.qrApplyFilters());
+        document.getElementById('qrClearFiltersBtn')?.addEventListener('click', () => {
+            document.querySelectorAll('.qr-filter-btn.active').forEach(b => b.classList.remove('active'));
+            ['qrSearchInput', 'qrClassFilter', 'qrTypeFilter', 'qrSizeFilter', 'qrOmFilter'].forEach(id => {
+                const el = document.getElementById(id);
+                if (el) el.value = '';
+            });
+            this.qrApplyFilters();
+        });
 
         // 填充 OM 下拉
         this.qrPopulateOmFilter();
@@ -5422,8 +5450,13 @@ class SafetyStockCalculator {
         sorted.forEach((store, idx) => {
             const origIdx = this.stores.indexOf(store);
             const ss = this.getStoreSafetyStock(store, mode);
-            const carry = ss > 0 ? '✓' : '';
-            const checked = this.selectedStores.includes(origIdx) ? 'checked' : '';
+            const isChecked = this.selectedStores.includes(origIdx);
+            const checked = isChecked ? 'checked' : '';
+            const isRf = isChecked && ss > 0;
+            const statusBadge = isRf
+                ? '<span class="ez-badge-rf">RF</span>'
+                : '<span class="ez-badge-nd">ND</span>';
+            const isCustom = Object.prototype.hasOwnProperty.call(this.customStoreStock, store.Site);
             const dimensionValue = dimensionMeta.valueGetter(store);
             const regionBadge = store.Regional === 'HK'
                 ? '<span class="qr-badge qr-badge-hk">HK</span>'
@@ -5437,8 +5470,9 @@ class SafetyStockCalculator {
                 : (saleNote
                     ? `<span class="qr-special-star qr-special-sale" title="${storeIconTitle(store)}">特</span>`
                     : '');
+            const searchHay = `${store.Site} ${store.Shop} ${store.OM || ''} ${store.Regional} ${store.Class} ${store.Size} ${store.Type || 'M'}`.toLowerCase();
 
-            html += `<tr data-orig="${origIdx}" data-region="${escapeHtml(store.Regional)}" data-om="${escapeHtml(store.OM || '')}" data-special="${isSpecialAttentionStore(store) ? '1' : '0'}">
+            html += `<tr data-orig="${origIdx}" data-region="${escapeHtml(store.Regional)}" data-class="${escapeHtml(store.Class)}" data-type="${escapeHtml(store.Type || 'M')}" data-size="${escapeHtml(store.Size)}" data-om="${escapeHtml(store.OM || '')}" data-special="${isSpecialAttentionStore(store) ? '1' : '0'}" data-search="${escapeHtml(searchHay)}">
                 <td><input type="checkbox" class="qr-chk" data-idx="${origIdx}" aria-label="選擇 ${escapeHtml(store.Shop)}" ${checked}></td>
                 <td>${specialMark}${escapeHtml(store.Site)}</td>
                 <td>${escapeHtml(store.Shop)}</td>
@@ -5446,19 +5480,50 @@ class SafetyStockCalculator {
                 <td>${classBadge}</td>
                 <td>${escapeHtml(dimensionValue)}</td>
                 <td>${escapeHtml(store.OM || '')}</td>
-                <td class="qr-cell-ss">${ss}</td>
-                <td class="qr-cell-carry">${carry}</td>
+                <td class="qr-cell-ss"><input type="number" min="0" step="1" class="qr-ss-input ${isCustom ? 'is-custom' : ''}" data-site="${escapeHtml(store.Site)}" data-idx="${origIdx}" value="${ss}" aria-label="${escapeHtml(store.Site)} Safety Stock"></td>
+                <td class="qr-cell-carry">${statusBadge}</td>
             </tr>`;
         });
         tbody.innerHTML = html;
 
-        // 綁定勾選事件
+        // 綁定勾選與內聯編輯事件
         tbody.querySelectorAll('.qr-chk').forEach(chk => {
-            chk.addEventListener('change', () => this.qrOnCheckChange());
+            chk.addEventListener('change', () => {
+                this.qrUpdateRowStatusBadge(chk.closest('tr'));
+                this.qrOnCheckChange();
+            });
+        });
+        tbody.querySelectorAll('.qr-ss-input').forEach(inp => {
+            inp.addEventListener('change', () => {
+                const site = inp.dataset.site;
+                if (!site) return;
+                const val = Math.max(0, Math.round(parseFloat(inp.value) || 0));
+                inp.value = val;
+                this.customStoreStock[site] = val;
+                inp.classList.add('is-custom');
+                this.qrUpdateRowStatusBadge(inp.closest('tr'));
+                this.saveToLocalStorage();
+                this.renderStores();
+                this.updateStoresPreview();
+                this.qrUpdateSummary();
+                this.scheduleAutoCalculate();
+            });
         });
 
         this.qrApplyFilters();
         this.qrUpdateSummary();
+    }
+
+    qrUpdateRowStatusBadge(row) {
+        if (!row) return;
+        const chk = row.querySelector('.qr-chk');
+        const inp = row.querySelector('.qr-ss-input');
+        const cell = row.querySelector('.qr-cell-carry');
+        if (!cell) return;
+        const isRf = Boolean(chk?.checked) && (parseInt(inp?.value || '0', 10) > 0);
+        cell.innerHTML = isRf
+            ? '<span class="ez-badge-rf">RF</span>'
+            : '<span class="ez-badge-nd">ND</span>';
     }
 
     /** 全選/取消全選（僅可見行） */
@@ -5467,6 +5532,7 @@ class SafetyStockCalculator {
         rows.forEach(row => {
             const chk = row.querySelector('.qr-chk');
             if (chk) chk.checked = checked;
+            this.qrUpdateRowStatusBadge(row);
         });
         this.qrOnCheckChange();
     }
@@ -5490,27 +5556,28 @@ class SafetyStockCalculator {
         this.scheduleAutoCalculate();
     }
 
-    /** 套用篩選（區域 + OM） */
+    /** 套用篩選（區域 + 特別關注 + Class + 客源 + 面積 + OM + 搜尋） */
     qrApplyFilters() {
         const activeRegions = [];
         document.querySelectorAll('.qr-filter-btn.active').forEach(btn => {
-            // 需特別關注按鈕沒有 data-qr-filter，只作為獨立開關
             if (btn.dataset.qrFilter) activeRegions.push(btn.dataset.qrFilter);
         });
         const specialOnly = !!document.querySelector('.qr-special-filter-btn.active');
         const omVal = document.getElementById('qrOmFilter')?.value || '';
+        const classVal = document.getElementById('qrClassFilter')?.value || '';
+        const typeVal = document.getElementById('qrTypeFilter')?.value || '';
+        const sizeVal = document.getElementById('qrSizeFilter')?.value || '';
+        const searchVal = (document.getElementById('qrSearchInput')?.value || '').trim().toLowerCase();
 
         document.querySelectorAll('#qrTableBody tr').forEach(row => {
             let show = true;
-            if (activeRegions.length > 0) {
-                show = show && activeRegions.includes(row.dataset.region);
-            }
-            if (specialOnly) {
-                show = show && row.dataset.special === '1';
-            }
-            if (omVal) {
-                show = show && row.dataset.om === omVal;
-            }
+            if (activeRegions.length > 0) show = show && activeRegions.includes(row.dataset.region);
+            if (specialOnly) show = show && row.dataset.special === '1';
+            if (omVal) show = show && row.dataset.om === omVal;
+            if (classVal) show = show && row.dataset.class === classVal;
+            if (typeVal) show = show && row.dataset.type === typeVal;
+            if (sizeVal) show = show && row.dataset.size === sizeVal;
+            if (searchVal) show = show && (row.dataset.search || '').includes(searchVal);
             row.classList.toggle('qr-row-hidden', !show);
         });
         this.qrUpdateSummary();
@@ -5533,15 +5600,19 @@ class SafetyStockCalculator {
         if (visibleCheckedRows.length === 0) {
             if (panel) panel.style.display = 'none';
             if (tfoot) tfoot.innerHTML = '';
-            document.getElementById('qrSelectedCount').textContent = '已選 0 間店鋪';
+            document.getElementById('qrSelectedCount').textContent = `已選 0 間 (RF) / ${this.stores.length} 間 (ND)`;
             const exportBtn = document.getElementById('qrExportExcel');
             if (exportBtn) exportBtn.disabled = true;
+            const copyBtn = document.getElementById('qrCopyRfBtn');
+            if (copyBtn) copyBtn.disabled = true;
             return;
         }
 
         if (panel) panel.style.display = '';
         const exportBtn = document.getElementById('qrExportExcel');
         if (exportBtn) exportBtn.disabled = false;
+        const copyBtn = document.getElementById('qrCopyRfBtn');
+        if (copyBtn) copyBtn.disabled = false;
 
         let totalSS = 0, carryCount = 0;
         const typeSummary = {};
@@ -5594,7 +5665,7 @@ class SafetyStockCalculator {
         document.getElementById('qrStatTotal').textContent = totalSS;
         document.getElementById('qrStatCarry').textContent = carryCount;
         document.getElementById('qrStatAvg').textContent = avg;
-        document.getElementById('qrSelectedCount').textContent = `已選 ${storeCount} 間店鋪`;
+        document.getElementById('qrSelectedCount').textContent = `已選 ${carryCount} 間 (RF) / ${this.stores.length - carryCount} 間 (ND)`;
 
         // tfoot 合計行
         if (tfoot) {
@@ -5761,16 +5832,46 @@ class SafetyStockCalculator {
         });
         omData.push({ '營運經理': '合計', '店鋪數': visibleCheckedRows.length, 'SS 總計': totalSS, '平均 SS': visibleCheckedRows.length > 0 ? Math.round(totalSS / visibleCheckedRows.length) : 0, '佔比': '100%' });
 
-        // ---- 建立 Excel ----
+        // ---- 建立 Excel（Sheet 1 統一剪貼友善格式：SKU | Site Code | Safety Qty | 店舖名稱 | 類別 | Class | RF/ND） ----
         const wb = XLSX.utils.book_new();
+        const skuVal = this.ezSku || '';
+        const checkedIdxSet = new Set(visibleCheckedRows.map(chk => parseInt(chk.dataset.idx, 10)));
+        const pasteRows = this.stores.map((store, idx) => {
+            const isSelected = checkedIdxSet.has(idx);
+            const ss = isSelected ? this.getStoreSafetyStock(store, mode) : 0;
+            const status = ss > 0 ? 'RF' : 'ND';
+            const notes = [];
+            if (!isSelected) notes.push('未選擇');
+            if (getSaleStoreNote(store.Site)) notes.push('特賣場');
+            if (isSpecialAttentionStore(store)) notes.push('需特別關注');
+            return {
+                sku: skuVal,
+                site: store.Site,
+                ss,
+                shop: store.Shop,
+                typeLabel: this.ezFormatTypeLabel(store.Type || 'M'),
+                storeClass: store.Class,
+                status,
+                region: store.Regional,
+                size: store.Size,
+                om: store.OM || '',
+                note: notes.join(' / ')
+            };
+        }).sort((a, b) => {
+            if (a.status !== b.status) return a.status === 'RF' ? -1 : 1;
+            return a.site.localeCompare(b.site);
+        });
 
-        // Sheet 1：店鋪詳細清單
-        const ws1 = XLSX.utils.json_to_sheet(detailData);
-        ws1['!cols'] = [
-            { wch: 8 }, { wch: 16 }, { wch: 6 }, { wch: 6 }, { wch: 8 },
-            { wch: 10 }, { wch: 10 }, { wch: 12 }, { wch: 6 }, { wch: 12 }
+        const ws1Aoa = [
+            ['SKU', 'Site Code', 'Safety Qty', '店舖名稱', '類別', 'Class', 'RF/ND', '區域', '面積', 'OM', '備註'],
+            ...pasteRows.map(r => [r.sku, r.site, r.ss, r.shop, r.typeLabel, r.storeClass, r.status, r.region, r.size, r.om, r.note])
         ];
-        XLSX.utils.book_append_sheet(wb, ws1, '店鋪詳細清單');
+        const ws1 = XLSX.utils.aoa_to_sheet(ws1Aoa);
+        ws1['!cols'] = [
+            { wch: 16 }, { wch: 11 }, { wch: 12 }, { wch: 16 }, { wch: 11 },
+            { wch: 8 }, { wch: 9 }, { wch: 7 }, { wch: 7 }, { wch: 10 }, { wch: 18 }
+        ];
+        XLSX.utils.book_append_sheet(wb, ws1, 'Safety Stock 剪貼清單');
 
         // Sheet 2：類型彙總
         const ws2 = XLSX.utils.json_to_sheet(typeData);
@@ -5919,6 +6020,10 @@ class SafetyStockCalculator {
     ezSyncInputsToUI() {
         const skuEl = document.getElementById('ezSkuInput');
         if (skuEl) skuEl.value = this.ezSku;
+        const advSkuEl = document.getElementById('advSkuInput');
+        if (advSkuEl) advSkuEl.value = this.ezSku;
+        const qrSkuEl = document.getElementById('qrSkuInput');
+        if (qrSkuEl) qrSkuEl.value = this.ezSku;
         const qtyEl = document.getElementById('ezTargetQty');
         if (qtyEl) qtyEl.value = this.ezTargetQty > 0 ? this.ezTargetQty : '';
         const totalEl = document.getElementById('ezTotalStoreCount');
@@ -5955,12 +6060,26 @@ class SafetyStockCalculator {
         if (this._ezEventsBound) return;
         this._ezEventsBound = true;
 
-        // Step 1: SKU & Target Qty
-        document.getElementById('ezSkuInput')?.addEventListener('input', (e) => {
-            this.ezSku = e.target.value.trim();
-            this.ezSaveState();
-            this.ezRenderTable();
-        });
+        // 右上角快捷重設鍵
+        document.getElementById('quickResetBtn')?.addEventListener('click', () => this.ezResetAll());
+
+        // Step 1: SKU（三頁同步）& Target Qty
+        const bindSkuSync = (id) => {
+            document.getElementById(id)?.addEventListener('input', (e) => {
+                this.ezSku = e.target.value.trim();
+                ['ezSkuInput', 'advSkuInput', 'qrSkuInput'].forEach(otherId => {
+                    if (otherId !== id) {
+                        const el = document.getElementById(otherId);
+                        if (el) el.value = this.ezSku;
+                    }
+                });
+                this.ezSaveState();
+                this.ezRenderTable();
+            });
+        };
+        bindSkuSync('ezSkuInput');
+        bindSkuSync('advSkuInput');
+        bindSkuSync('qrSkuInput');
 
         document.getElementById('ezTargetQty')?.addEventListener('input', (e) => {
             const val = parseFloat(e.target.value);
@@ -6033,6 +6152,10 @@ class SafetyStockCalculator {
 
         document.getElementById('ezExcludeSaleBtn')?.addEventListener('click', () => {
             const sites = this.stores.filter(s => Boolean(getSaleStoreNote(s.Site))).map(s => s.Site);
+            toggleSitesGroup(sites);
+        });
+        document.getElementById('ezExcludeBorderBtn')?.addEventListener('click', () => {
+            const sites = this.stores.filter(s => isBorderStore(s.Site)).map(s => s.Site);
             toggleSitesGroup(sites);
         });
         document.getElementById('ezExcludeSpecialBtn')?.addEventListener('click', () => {
@@ -6199,8 +6322,10 @@ class SafetyStockCalculator {
         document.getElementById('ezExportExcelBtn')?.addEventListener('click', () => this.ezPromptAndExportExcel());
         document.getElementById('ezExportNoticeCancel')?.addEventListener('click', () => this.ezCloseExportModal());
         document.getElementById('ezExportNoticeConfirm')?.addEventListener('click', () => {
+            const action = this._pendingExportAction;
+            this._pendingExportAction = null;
             this.ezCloseExportModal();
-            this.ezExportExcel();
+            if (typeof action === 'function') action();
         });
         document.getElementById('ezExportNoticeModal')?.addEventListener('click', (e) => {
             if (e.target.id === 'ezExportNoticeModal') this.ezCloseExportModal();
@@ -6312,6 +6437,7 @@ class SafetyStockCalculator {
             btn.classList.toggle('active', active);
         };
         syncShortcut('ezExcludeSaleBtn', s => Boolean(getSaleStoreNote(s.Site)));
+        syncShortcut('ezExcludeBorderBtn', s => isBorderStore(s.Site));
         syncShortcut('ezExcludeSpecialBtn', s => isSpecialAttentionStore(s));
         syncShortcut('ezExcludeNonTouristBtn', s => (s.Type || 'M') !== 'T');
         syncShortcut('ezExcludeLocalBtn', s => (s.Type || 'M') === 'L');
@@ -6562,6 +6688,61 @@ class SafetyStockCalculator {
         }
     }
 
+    // 右上角快捷重設鍵：一鍵回到預設輸入狀態（不影響店鋪名單、權重及對照表）
+    ezResetAll() {
+        const hasSomething = Boolean(this.ezSku) ||
+            (this.ezTargetQty || 0) > 0 ||
+            this.ezDays !== 7 ||
+            this.ezExcludedSites.size > 0 ||
+            this.ezHasAnyBias() ||
+            Object.keys(this.ezManualOverrides).length > 0 ||
+            this.ezStatusFilter !== 'all' ||
+            Boolean(this.ezSearchText);
+
+        if (hasSomething && typeof window.confirm === 'function') {
+            const ok = window.confirm(
+                '確定要重設所有輸入？\n\n' +
+                '• SKU 及 Target Qty 會清空\n' +
+                '• Safety Stock 日數回復 7 日（正常業務標準）\n' +
+                `• 已設為不派的 ${this.ezExcludedSites.size} 間店舖會回復照派\n` +
+                '• 配貨偏重回復預設標準、手動修改的 Safety Qty 會清除\n\n' +
+                '（店鋪名單、權重及對照表設定不受影響）'
+            );
+            if (!ok) return;
+        }
+
+        this.ezSku = '';
+        this.ezTargetQty = 0;
+        this.ezDays = 7;
+        this.ezExcludedSites.clear();
+        this.ezBias.class.clear();
+        this.ezBias.type.clear();
+        this.ezBias.size.clear();
+        this.ezBias.strength = 1.4;
+        this.ezManualOverrides = {};
+        this.ezStatusFilter = 'all';
+        this.ezSearchText = '';
+
+        // 清空搜尋類輸入框與狀態分頁
+        ['ezExcludeInput', 'ezPickerFilter', 'ezTableSearch'].forEach(id => {
+            const el = document.getElementById(id);
+            if (el) el.value = '';
+        });
+        const acList = document.getElementById('ezAutocompleteList');
+        if (acList) acList.style.display = 'none';
+        document.querySelectorAll('#ezStatusFilterTabs .ez-ftab').forEach(btn => {
+            btn.classList.toggle('active', btn.dataset.status === 'all');
+        });
+
+        // 同時清掉瀏覽器記憶的輸入狀態，避免重新載入又復原
+        try { localStorage.removeItem('safetyStock_easyMode_v1'); } catch (e) {}
+        this.ezSaveState();
+        this.ezSyncInputsToUI();
+        this.ezRenderExcludedUI();
+        this.ezRecalculate();
+        this.ezShowToast('↺ 已重設所有輸入，回復預設狀態（7 日、全派）');
+    }
+
     ezRecalculate() {
         const targetQty = this.ezTargetQty || 0;
         const days = this.ezDays || 7;
@@ -6794,21 +6975,68 @@ class SafetyStockCalculator {
         this.downloadBlob(blob, `SafetyStock_${safeSku}${this.ezDays}d_${dateStr}.csv`);
     }
 
+    confirmAndRunExport(exportFn) {
+        const modal = document.getElementById('ezExportNoticeModal');
+        if (modal) {
+            this._pendingExportAction = exportFn;
+            modal.style.display = 'flex';
+        } else if (typeof exportFn === 'function') {
+            exportFn();
+        }
+    }
+
+    advCopyRfColumns() {
+        if (this.results.length === 0) this.calculate({ silent: true });
+        const rfRows = this.results
+            .filter(r => r.safetyStock > 0)
+            .sort((a, b) => a.code.localeCompare(b.code));
+        if (rfRows.length === 0) {
+            alert('目前未有 RF（Safety Qty > 0）店舖，請先選擇店舖並計算。');
+            return;
+        }
+        const text = rfRows.map(r => `${this.ezSku || ''}\t${r.code}\t${r.safetyStock}`).join('\n');
+        const onSuccess = () => this.ezShowToast(`📋 已複製 ${rfRows.length} 間 RF 店舖（SKU / Site Code / Safety Qty）`);
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(text).then(onSuccess).catch(() => this.ezFallbackCopy(text, onSuccess));
+        } else {
+            this.ezFallbackCopy(text, onSuccess);
+        }
+    }
+
+    qrCopyRfColumns() {
+        const mode = this.calculationMode;
+        const checkedRows = Array.from(document.querySelectorAll('#qrTableBody .qr-chk:checked'))
+            .filter(chk => !chk.closest('tr')?.classList.contains('qr-row-hidden'));
+        const rfRows = checkedRows.map(chk => {
+            const store = this.stores[parseInt(chk.dataset.idx, 10)];
+            const ss = this.getStoreSafetyStock(store, mode);
+            return { site: store.Site, ss };
+        }).filter(r => r.ss > 0).sort((a, b) => a.site.localeCompare(b.site));
+
+        if (rfRows.length === 0) {
+            alert('目前未有已勾選且 Safety Qty > 0 的 RF 店舖。');
+            return;
+        }
+        const text = rfRows.map(r => `${this.ezSku || ''}\t${r.site}\t${r.ss}`).join('\n');
+        const onSuccess = () => this.ezShowToast(`📋 已複製 ${rfRows.length} 間 RF 店舖（SKU / Site Code / Safety Qty）`);
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(text).then(onSuccess).catch(() => this.ezFallbackCopy(text, onSuccess));
+        } else {
+            this.ezFallbackCopy(text, onSuccess);
+        }
+    }
+
     ezPromptAndExportExcel() {
         const hasData = this.ezTargetQty > 0 || Object.keys(this.ezManualOverrides).length > 0;
         if (!hasData) {
             alert('請先輸入 Target Qty（月銷售目標）再匯出 Excel。');
             return;
         }
-        const modal = document.getElementById('ezExportNoticeModal');
-        if (modal) {
-            modal.style.display = 'flex';
-        } else {
-            this.ezExportExcel();
-        }
+        this.confirmAndRunExport(() => this.ezExportExcel());
     }
 
     ezCloseExportModal() {
+        this._pendingExportAction = null;
         const modal = document.getElementById('ezExportNoticeModal');
         if (modal) modal.style.display = 'none';
     }

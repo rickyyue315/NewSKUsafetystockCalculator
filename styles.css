@@ -2826,6 +2826,23 @@ td.total-highlight {
     box-shadow: var(--shadow-card-hover);
 }
 
+/* 右上角快捷重設鍵：提醒屬破壞性操作，滑過轉警示色 */
+.top-right-controls .quick-reset-btn {
+    padding: 0;
+    font-family: inherit;
+    line-height: 1;
+}
+
+.top-right-controls .quick-reset-btn:hover {
+    border-color: var(--color-danger);
+    color: var(--color-danger);
+    box-shadow: 0 6px 18px rgba(185, 28, 28, 0.18);
+}
+
+.top-right-controls .quick-reset-btn:active {
+    transform: translateY(0) scale(0.96);
+}
+
 .theme-selector {
     position: relative;
     display: flex;
@@ -4569,4 +4586,87 @@ td.total-highlight {
 
 .ez-ratio-sep {
     color: var(--color-border-medium);
+}
+
+/* 進階設定與快速報表：SKU 同步欄、搜尋框與內聯 Safety Stock 輸入 */
+.adv-sku-wrap {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 10px;
+    border-radius: var(--radius-md);
+    border: 1.5px solid var(--color-border-medium);
+    background: var(--color-container-bg);
+}
+
+.adv-sku-label {
+    font-size: 0.85rem;
+    font-weight: 700;
+    color: var(--color-text-secondary);
+    white-space: nowrap;
+}
+
+.adv-sku-input {
+    width: 170px;
+    border: none;
+    outline: none;
+    background: transparent;
+    color: var(--color-text-primary);
+    font-family: var(--font-mono);
+    font-size: 0.9rem;
+    font-weight: 600;
+}
+
+.qr-toolbar-top {
+    margin-bottom: 8px;
+}
+
+.qr-toolbar-filters {
+    padding-top: 8px;
+    padding-bottom: 8px;
+    background: var(--color-section-bg);
+    border: 1px solid var(--color-border-light);
+    border-radius: var(--radius-md);
+    padding-left: 12px;
+    padding-right: 12px;
+}
+
+.qr-search-input {
+    padding: 6px 12px;
+    font-size: 0.88rem;
+    border: 1.5px solid var(--color-border-medium);
+    border-radius: var(--radius-md);
+    background: var(--color-container-bg);
+    color: var(--color-text-primary);
+    width: 200px;
+}
+
+.qr-search-input:focus {
+    outline: none;
+    border-color: var(--color-accent);
+}
+
+.qr-ss-input {
+    width: 66px;
+    padding: 3px 6px;
+    text-align: right;
+    font-size: 0.9rem;
+    font-weight: 700;
+    font-family: var(--font-mono);
+    border: 1px solid var(--color-border-medium);
+    border-radius: var(--radius-sm);
+    background: var(--color-container-bg);
+    color: var(--color-text-primary);
+}
+
+.qr-ss-input:focus {
+    outline: none;
+    border-color: var(--color-accent);
+    box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.16);
+}
+
+.qr-ss-input.is-custom {
+    border-color: #d97706;
+    background: #fffbeb;
+    color: #92400e;
 }

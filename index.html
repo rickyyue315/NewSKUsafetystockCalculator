@@ -13,6 +13,7 @@
 <body>
     <!-- 主題選擇器 -->
     <div class="top-right-controls">
+        <button type="button" class="help-btn quick-reset-btn" id="quickResetBtn" title="一鍵重設所有輸入（SKU、Target Qty、日數、不派店舖、配貨偏重、手動修改）" aria-label="重設所有輸入">🔄</button>
         <a href="USER_MANUAL.html" target="_blank" class="help-btn" title="開啟使用說明書" aria-label="開啟使用說明書">📖</a>
         <div class="theme-selector">
             <button class="theme-selector-btn" id="themeToggleBtn" title="切換主題" aria-label="切換主題">🎨</button>
@@ -188,6 +189,7 @@
                     <div class="ez-exclude-shortcuts">
                         <span class="ez-quick-label">一鍵不派：</span>
                         <button type="button" class="ez-shortcut-btn" id="ezExcludeSaleBtn" data-shortcut="sale">🚫 特賣場 (HB41)</button>
+                        <button type="button" class="ez-shortcut-btn" id="ezExcludeBorderBtn" data-shortcut="border" title="排除邊境店舖（HB87 西九高鐵站、HC72 落馬洲2）">🛂 邊境店舖 (HB87, HC72)</button>
                         <button type="button" class="ez-shortcut-btn" id="ezExcludeSpecialBtn" data-shortcut="special">⭐ 需特別關注</button>
                         <button type="button" class="ez-shortcut-btn" id="ezExcludeNonTouristBtn" data-shortcut="nonTourist" title="排除所有非遊客區店舖（混合 M ＋ 本地 L），只派遊客區 T">🧳 非遊客區不派 (M+L)</button>
                         <button type="button" class="ez-shortcut-btn" id="ezExcludeLocalBtn" data-shortcut="local" title="排除所有本地民生店舖 (Type = L)">🏠 本地民生舖不派 (L)</button>
@@ -573,7 +575,7 @@
                             <div class="filter-buttons om-filter-buttons" id="omScopeButtons">
                                 <!-- OM 範圍按鈕由 JavaScript 生成 -->
                             </div>
-                            <p class="weight-hint" id="omScopeHint">💡 現時全部 OM 都會分貨；㩒走唔想分貨嘅 OM，佢哋嘅店鋪 Safety 就會變 0。</p>
+                            <p class="weight-hint" id="omScopeHint">💡 現時全部 OM 均參與配貨；點擊取消不參與配貨之 OM，其轄下店舖 Safety Stock 將設為 0。</p>
                         </div>
 
                         <!-- 快速模板 -->
@@ -589,16 +591,16 @@
                                     <span class="template-desc">一般新品適用</span>
                                 </div>
                                 <div class="template-item">
-                                    <button type="button" class="btn btn-secondary template-btn" data-template="balanced" title="大細舖分貨平均啲">平衡權重</button>
-                                    <span class="template-desc">大細舖分貨平均啲</span>
+                                    <button type="button" class="btn btn-secondary template-btn" data-template="balanced" title="各面積店舖分貨較均衡">平衡權重</button>
+                                    <span class="template-desc">各面積店舖分貨較均衡</span>
                                 </div>
                                 <div class="template-item">
-                                    <button type="button" class="btn btn-secondary template-btn" data-template="conservative" title="每間分少啲，慳庫存">保守型</button>
-                                    <span class="template-desc">每間分少啲，慳庫存</span>
+                                    <button type="button" class="btn btn-secondary template-btn" data-template="conservative" title="單店配額較低，節省庫存">保守型</button>
+                                    <span class="template-desc">單店配額較低，節省庫存</span>
                                 </div>
                                 <div class="template-item">
-                                    <button type="button" class="btn btn-secondary template-btn" data-template="aggressive" title="每間分多啲，防缺貨">積極型</button>
-                                    <span class="template-desc">每間分多啲，防缺貨</span>
+                                    <button type="button" class="btn btn-secondary template-btn" data-template="aggressive" title="單店配額較高，降低缺貨風險">積極型</button>
+                                    <span class="template-desc">單店配額較高，降低缺貨風險</span>
                                 </div>
                             </div>
                             <p class="weight-hint-small" id="templateModeHint">模板會依目前模式套用</p>
@@ -768,25 +770,29 @@
             <!-- 計算結果區域 -->
             <section class="section results-section">
                 <h2>📊 計算結果</h2>
-                <!-- 計算結果警告訊息 -->
-                <div class="warning-banner warning-banner-inline">
-                    <div class="warning-banner-title">
-                        ⚠️ 內部測試中 | 用戶需再次核對內容 (Please verify the calculated values)
-                    </div>
-                    <div class="warning-banner-sub">
-                        此小程序只供協助計算, 用戶更改Safety Stock都必須於<span class="compliance-path">X:/to RP team</span>內填寫申請表.
+                <!-- 計算結果重要合規警告訊息 -->
+                <div class="ez-compliance-note" role="alert">
+                    <div class="ez-compliance-badge">⚠️ 重要提示 · 內部測試中</div>
+                    <div class="ez-compliance-body">
+                        <p class="ez-compliance-main">此工具<strong>僅供協助計算，並非直接申請！</strong>請先核對所有數值；Buyer 如需更改 Safety Stock，<strong>必須於 <span class="ez-compliance-path">X:/to RP team</span> 填寫並提交申請表</strong>。</p>
+                        <p class="ez-compliance-sub">Excel 匯出已統一採用剪貼友善格式（<strong>SKU → Site Code → Safety Qty → 店舖名稱 → 類別 → Class → RF/ND</strong>）。</p>
                     </div>
                 </div>
                 
                 <div class="results-controls">
+                    <div class="adv-sku-wrap">
+                        <label for="advSkuInput" class="adv-sku-label">SKU：</label>
+                        <input type="text" id="advSkuInput" class="adv-sku-input" placeholder="選填（與簡易模式同步）" autocomplete="off">
+                    </div>
                     <label class="auto-calc-toggle" title="勾選店鋪 / 改參數後自動重算，無需手動按計算"><input type="checkbox" id="autoCalcToggle" checked> ⚡ 自動計算</label>
                     <button id="calculateBtn" class="btn btn-apply btn-large">🔢 計算 Safety Stock</button>
-                    <button id="exportBtn" class="btn btn-info">📥 匯出 CSV</button>
-                    <button id="exportExcelBtn" class="btn btn-info">📊 匯出 Excel</button>
+                    <button id="advCopyRfBtn" class="btn btn-info" title="複製 RF 店舖的 SKU、Site Code、Safety Qty（Tab 分隔）">📋 複製 RF 剪貼欄</button>
+                    <button id="exportExcelBtn" class="btn btn-apply">📊 匯出 Excel</button>
                     <button id="exportExcelWithFormulasBtn" class="btn btn-info">📊 匯出 Excel (含公式)</button>
-                    <button id="exportConfigBtn" class="btn btn-info">💾 匯出配置</button>
-                    <button id="importBtn" class="btn btn-info">📤 匯入配置</button>
-                    <button id="printBtn" class="btn btn-info">🖨️ 打印</button>
+                    <button id="exportBtn" class="btn btn-secondary">📥 匯出 CSV</button>
+                    <button id="exportConfigBtn" class="btn btn-secondary">💾 匯出配置</button>
+                    <button id="importBtn" class="btn btn-secondary">📤 匯入配置</button>
+                    <button id="printBtn" class="btn btn-secondary">🖨️ 列印</button>
                     <input type="file" id="importFile" accept=".json" style="display: none;">
                 </div>
 
@@ -936,26 +942,67 @@ MA01,澳門廣場,MO,B,,M,,
         <!-- ===== 分頁：快速報表 ===== -->
         <div class="tab-panel" id="tab-quickReport">
             <section class="section qr-section">
-                <h2>📊 快速報表 — 一鍵產出 Excel</h2>
-                <p class="hint">簡潔模式：選擇店鋪 → 自動計算 → 直接匯出 Excel，表格即所見即所得</p>
+                <h2>📊 快速報表 — 按對照表原值一鍵產出 Excel</h2>
+                <p class="hint">直接套用對照表數值（可即時微調個別店舖），篩選店舖後一鍵複製 RF 剪貼欄或匯出 Excel（未勾選或 0 件自動標記 ND）</p>
 
-                <!-- 頂部操作列 -->
-                <div class="qr-toolbar">
+                <!-- 重要合規提示條 -->
+                <div class="ez-compliance-note" role="alert">
+                    <div class="ez-compliance-badge">⚠️ 重要提示 · 內部測試中</div>
+                    <div class="ez-compliance-body">
+                        <p class="ez-compliance-main">此工具<strong>僅供協助計算，並非直接申請！</strong>Buyer 如需更改 Safety Stock，<strong>必須於 <span class="ez-compliance-path">X:/to RP team</span> 填寫並提交申請表</strong>。</p>
+                    </div>
+                </div>
+
+                <!-- 頂部操作列（第 1 列：SKU、搜尋、全選、複製、匯出） -->
+                <div class="qr-toolbar qr-toolbar-top">
                     <div class="qr-toolbar-left">
-                        <button id="qrSelectAll" class="btn btn-primary btn-sm">全選</button>
+                        <div class="adv-sku-wrap">
+                            <label for="qrSkuInput" class="adv-sku-label">SKU：</label>
+                            <input type="text" id="qrSkuInput" class="adv-sku-input" placeholder="選填（與簡易模式同步）" autocomplete="off">
+                        </div>
+                        <input type="text" id="qrSearchInput" class="qr-search-input" placeholder="搜尋代號 / 店名 / OM..." autocomplete="off">
+                        <button id="qrSelectAll" class="btn btn-primary btn-sm">全選可見</button>
                         <button id="qrDeselectAll" class="btn btn-secondary btn-sm">取消全選</button>
-                        <span class="qr-divider"></span>
+                    </div>
+                    <div class="qr-toolbar-right">
+                        <span class="qr-selected-count" id="qrSelectedCount">已選 0 間 (RF)</span>
+                        <button id="qrCopyRfBtn" class="btn btn-info btn-sm" disabled title="複製已選 RF 店舖的 SKU、Site Code、Safety Qty（Tab 分隔）">📋 複製 RF 剪貼欄</button>
+                        <button id="qrExportExcel" class="btn btn-apply btn-lg" disabled>📊 匯出 Excel (.xlsx)</button>
+                    </div>
+                </div>
+
+                <!-- 頂部篩選列（第 2 列：區域、需特別關注、Class、客源、面積、OM） -->
+                <div class="qr-toolbar qr-toolbar-filters">
+                    <div class="qr-toolbar-left">
                         <button class="qr-filter-btn" data-qr-filter="HK">🇭🇰 香港</button>
                         <button class="qr-filter-btn" data-qr-filter="MO">🇲🇴 澳門</button>
                         <button class="qr-filter-btn qr-special-filter-btn" data-qr-special="1" title="只顯示需特別關注店鋪：只有極小地方存貨，分貨前必須事先聯絡OM 或主管（不論大小，包括新產品，尤其套裝產品）">⭐ 需特別關注</button>
                         <span class="qr-divider"></span>
+                        <select id="qrClassFilter" class="qr-select" aria-label="按舖類篩選">
+                            <option value="">全部舖類</option>
+                            <option value="A">A 級</option>
+                            <option value="B">B 級</option>
+                            <option value="C">C 級</option>
+                            <option value="D">D 級</option>
+                        </select>
+                        <select id="qrTypeFilter" class="qr-select" aria-label="按客源類別篩選">
+                            <option value="">全部客源</option>
+                            <option value="T">T (遊客)</option>
+                            <option value="M">M (混合)</option>
+                            <option value="L">L (本地)</option>
+                        </select>
+                        <select id="qrSizeFilter" class="qr-select" aria-label="按面積篩選">
+                            <option value="">全部面積</option>
+                            <option value="XL">XL</option>
+                            <option value="L">L</option>
+                            <option value="M">M</option>
+                            <option value="S">S</option>
+                            <option value="XS">XS</option>
+                        </select>
                         <select id="qrOmFilter" class="qr-select" title="按營運經理篩選" aria-label="按營運經理篩選">
                             <option value="">全部 OM</option>
                         </select>
-                    </div>
-                    <div class="qr-toolbar-right">
-                        <span class="qr-selected-count" id="qrSelectedCount">已選 0 間店鋪</span>
-                        <button id="qrExportExcel" class="btn btn-apply btn-lg" disabled>📊 匯出 Excel</button>
+                        <button type="button" id="qrClearFiltersBtn" class="btn btn-secondary btn-sm">↺ 清除篩選</button>
                     </div>
                 </div>
 
@@ -971,8 +1018,8 @@ MA01,澳門廣場,MO,B,,M,,
                                 <th>舖類</th>
                                 <th>面積</th>
                                 <th>OM</th>
-                                <th class="qr-th-ss">Safety Stock</th>
-                                <th>Carry</th>
+                                <th class="qr-th-ss">Safety Stock ✎</th>
+                                <th>RF / ND</th>
                             </tr>
                         </thead>
                         <tbody id="qrTableBody">

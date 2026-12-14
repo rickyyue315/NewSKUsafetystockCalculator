@@ -1,8 +1,8 @@
 // ==================== 應用版本：頁尾顯示用 ====================
 // 每次 push / 發佈前請手動遞增，方便確認線上是否已更新。
 // 單一來源：index.html 頁尾由 app.js 讀取此處渲染。
-const APP_VERSION = 'v2.1.0';
-const APP_BUILD_DATE = '2026-12-08';
+const APP_VERSION = 'v2.2.1';
+const APP_BUILD_DATE = '2026-12-14';
 
 // ==================== 配置文件：店鋪和Safety Stock參數 ====================
 // 此文件存儲所有的店鋪名單和Safety Stock參數配置
@@ -136,6 +136,9 @@ const SALE_STORE_NOTES = {
         ]
     }
 };
+
+// 邊境店舖（按 Site 識別，不受 CSV 上載影響）
+const BORDER_STORE_SITES = ["HB87", "HC72"];
 
 // Safety Stock 對照表 - 三維結構（Region → Class → Type → Size）
 // 根據實際業務需求設定，整合客源類型（T/M/L）
@@ -856,6 +859,7 @@ if (typeof module !== 'undefined' && module.exports) {
         STORES_CONFIG,
         SPECIAL_ATTENTION_NOTE,
         SALE_STORE_NOTES,
+        BORDER_STORE_SITES,
         SAFETY_STOCK_MATRIX,
         CATEGORY_DEFINITIONS,
         SIZE_DEFINITIONS,
