@@ -4279,6 +4279,8 @@ td.total-highlight {
     border-radius: var(--radius-md);
     border: 1.5px solid var(--color-border-medium);
     background: var(--color-container-bg);
+    max-width: 100%;
+    flex: 0 1 auto;
     transition: border-color 0.18s ease, box-shadow 0.18s ease, background 0.18s ease;
 }
 
@@ -4289,6 +4291,8 @@ td.total-highlight {
 }
 
 .ez-custom-days-label {
+    flex: 0 1 auto;
+    min-width: 0;
     font-size: 0.85rem;
     font-weight: 600;
     color: var(--color-text-secondary);
@@ -4296,8 +4300,12 @@ td.total-highlight {
 }
 
 .ez-custom-days-input {
-    width: 78px;
-    padding: 4px 8px;
+    /* 寬度用 em：隨字體大小一併放大，避免「例如 12」在大字或被原生箭嘴佔位時被截斷 */
+    width: 5.4em;
+    min-width: 0;
+    max-width: 130px;
+    flex: 0 1 auto;
+    padding: 4px 6px;
     font-size: 0.95rem;
     font-weight: 700;
     font-family: var(--font-mono);
@@ -4306,6 +4314,15 @@ td.total-highlight {
     background: var(--color-container-bg);
     border: 1px solid var(--color-border-light);
     border-radius: var(--radius-sm);
+    /* 隱藏原生上下箭嘴，避免佔用輸入區令 placeholder 被擠斷 */
+    -moz-appearance: textfield;
+    appearance: textfield;
+}
+
+.ez-custom-days-input::-webkit-outer-spin-button,
+.ez-custom-days-input::-webkit-inner-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
 }
 
 .ez-custom-days-input:focus {
@@ -4314,9 +4331,11 @@ td.total-highlight {
 }
 
 .ez-custom-days-unit {
+    flex: 0 0 auto;
     font-size: 0.85rem;
     font-weight: 600;
     color: var(--color-text-muted);
+    white-space: nowrap;
 }
 
 /* 顯眼版重要合規提示條 (X:/to RP team) */
