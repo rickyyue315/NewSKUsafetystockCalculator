@@ -308,6 +308,44 @@
                     </div>
                 </section>
 
+                <!-- 選填：首次派貨模式（預設關閉；開啟後按 Safety Qty 百分比提供實際首次派貨數量） -->
+                <section class="ez-card ez-firstalloc-card" id="ezFirstAllocCard" data-firstalloc-card>
+                    <div class="ez-step-header ez-firstalloc-header">
+                        <span class="ez-step-badge ez-step-badge-firstalloc">🚚</span>
+                        <div class="ez-firstalloc-header-text">
+                            <h2 class="ez-step-title">首次派貨模式 <span class="ez-optional-tag">選填｜預設關閉</span></h2>
+                            <p class="ez-step-desc">按各店 <strong>Safety Qty 的 100%–200%</strong>（每 5% 一格）計算首次派貨數量（逐店四捨五入），開啟後即時顯示實際數字，並同步加入剪貼及 Excel 匯出；<strong>只供計算參考，Buyer 需自行開 STO / PO</strong>。</p>
+                        </div>
+                        <label class="ez-firstalloc-switch" for="ezFirstAllocToggle" title="開啟／關閉首次派貨計算（預設關閉）">
+                            <input type="checkbox" id="ezFirstAllocToggle" role="switch" aria-checked="false" data-firstalloc-toggle>
+                            <span class="ez-firstalloc-switch-track" aria-hidden="true"></span>
+                            <span class="ez-firstalloc-switch-text" data-firstalloc-toggle-text>未開啟</span>
+                        </label>
+                    </div>
+
+                    <div class="ez-firstalloc-body" id="ezFirstAllocBody" data-firstalloc-details style="display:none;">
+                        <div class="ez-firstalloc-row">
+                            <span class="ez-bias-label">派貨比例：</span>
+                            <input type="range" class="firstalloc-range" id="ezFirstAllocRange" min="100" max="200" step="5" value="150" data-firstalloc-range aria-label="首次派貨比例（Safety Qty 的百分比）">
+                            <output class="firstalloc-range-value" id="ezFirstAllocValue" data-firstalloc-value>150%</output>
+                            <div class="ez-firstalloc-pct-group" role="group" aria-label="首次派貨快捷比例">
+                                <button type="button" class="ez-firstalloc-pct-btn" data-firstalloc-preset="100">100%</button>
+                                <button type="button" class="ez-firstalloc-pct-btn" data-firstalloc-preset="125">125%</button>
+                                <button type="button" class="ez-firstalloc-pct-btn active" data-firstalloc-preset="150">150%</button>
+                                <button type="button" class="ez-firstalloc-pct-btn" data-firstalloc-preset="175">175%</button>
+                                <button type="button" class="ez-firstalloc-pct-btn" data-firstalloc-preset="200">200%</button>
+                            </div>
+                            <span class="ez-firstalloc-formula" id="ezFirstAllocFormula" data-firstalloc-text>首次派貨 Qty ＝ Safety Qty × 150%（逐店四捨五入）</span>
+                        </div>
+                        <div class="ez-firstalloc-summary" id="ezFirstAllocSummary">
+                            🚚 首次派貨總數：<strong id="ezFirstAllocTotal">0</strong> 件（<span id="ezFirstAllocStoreCount">0</span> 間店舖）
+                        </div>
+                        <div class="ez-firstalloc-warning" role="alert">
+                            ⚠️ 首次派貨數量只供計算參考，<strong>Buyer 需自行開 STO / PO</strong>；此工具不會自動下單或提交申請。
+                        </div>
+                    </div>
+                </section>
+
                 <!-- 步驟 4：結果摘要與匯出 / 剪貼 -->
                 <section class="ez-card ez-result-card">
                     <div class="ez-result-header">
@@ -320,6 +358,10 @@
                                 <span class="ez-kpi-label">實際總 Safety</span>
                                 <strong class="ez-kpi-val" id="ezKpiActual">0</strong>
                             </div>
+                            <div class="ez-kpi ez-kpi-firstalloc" id="ezKpiFirstAllocCard" style="display:none;">
+                                <span class="ez-kpi-label">首次派貨總數 <span class="ez-kpi-tag" id="ezKpiFirstAllocPct">150%</span></span>
+                                <strong class="ez-kpi-val" id="ezKpiFirstAllocTotal">0</strong>
+                            </div>
                             <div class="ez-kpi ez-kpi-rf">
                                 <span class="ez-kpi-label">派貨店 (RF)</span>
                                 <strong class="ez-kpi-val" id="ezKpiRf">0</strong>
@@ -331,6 +373,7 @@
                         </div>
                         <div class="ez-export-actions">
                             <button type="button" id="ezCopyBtn" class="btn btn-info ez-action-btn" title="複製 RF 店舖的 SKU、Site Code、Safety Qty（Tab 分隔，可直接貼到 Excel 或系統）">📋 複製 RF 剪貼欄</button>
+                            <button type="button" id="ezCopyFirstAllocBtn" class="btn btn-warning ez-action-btn" style="display:none;" title="複製首次派貨數量大於 0 的店舖：SKU、Site Code、首次派貨 Qty（Tab 分隔；Buyer 需自行開 STO / PO）">📋 複製首次派貨剪貼欄</button>
                             <button type="button" id="ezExportExcelBtn" class="btn btn-apply ez-action-btn ez-action-primary">📊 匯出 Excel (.xlsx)</button>
                         </div>
                     </div>
@@ -364,6 +407,7 @@
                                     <th style="width:14%">SKU</th>
                                     <th style="width:10%">Site Code</th>
                                     <th style="width:12%" class="ez-th-num">Safety Qty ✎</th>
+                                    <th class="ez-th-num ez-th-firstalloc" id="ezFirstAllocTh" style="width:11%; display:none;">首次派貨 Qty</th>
                                     <th style="width:16%">店舖名稱</th>
                                     <th style="width:11%">類別</th>
                                     <th style="width:8%">Class</th>
@@ -795,6 +839,7 @@
                     <label class="auto-calc-toggle" title="勾選店鋪 / 改參數後自動重算，無需手動按計算"><input type="checkbox" id="autoCalcToggle" checked> ⚡ 自動計算</label>
                     <button id="calculateBtn" class="btn btn-apply btn-large">🔢 計算 Safety Stock</button>
                     <button id="advCopyRfBtn" class="btn btn-info" title="複製 RF 店舖的 SKU、Site Code、Safety Qty（Tab 分隔）">📋 複製 RF 剪貼欄</button>
+                    <button id="advCopyFirstAllocBtn" class="btn btn-warning" style="display:none;" title="複製首次派貨數量大於 0 的店舖：SKU、Site Code、首次派貨 Qty（Tab 分隔；Buyer 需自行開 STO / PO）">📋 複製首次派貨剪貼欄</button>
                     <button id="exportExcelBtn" class="btn btn-apply">📊 匯出 Excel</button>
                     <button id="exportExcelWithFormulasBtn" class="btn btn-info">📊 匯出 Excel (含公式)</button>
                     <button id="exportBtn" class="btn btn-secondary">📥 匯出 CSV</button>
@@ -802,6 +847,36 @@
                     <button id="importBtn" class="btn btn-secondary">📤 匯入配置</button>
                     <button id="printBtn" class="btn btn-secondary">🖨️ 列印</button>
                     <input type="file" id="importFile" accept=".json" style="display: none;">
+                </div>
+
+                <!-- 選填：首次派貨模式（進階模式共用設定；預設關閉） -->
+                <div class="firstalloc-panel" id="advFirstAllocPanel" data-firstalloc-card>
+                    <div class="firstalloc-panel-head">
+                        <div class="firstalloc-panel-title">🚚 首次派貨模式 <span class="ez-optional-tag">選填｜預設關閉</span></div>
+                        <label class="ez-firstalloc-switch" title="開啟／關閉首次派貨計算（預設關閉）">
+                            <input type="checkbox" role="switch" aria-checked="false" aria-label="開啟首次派貨模式" data-firstalloc-toggle>
+                            <span class="ez-firstalloc-switch-track" aria-hidden="true"></span>
+                            <span class="ez-firstalloc-switch-text" data-firstalloc-toggle-text>未開啟</span>
+                        </label>
+                    </div>
+                    <p class="firstalloc-panel-desc">按已選店舖 <strong>Safety Stock 的 100%–200%</strong>（每 5% 一格）計算首次派貨數量（逐店四捨五入）；開啟後即時顯示實際數字並加入剪貼／Excel 匯出，<strong>只供計算參考，Buyer 需自行開 STO / PO</strong>。</p>
+                    <div class="firstalloc-panel-body" data-firstalloc-details style="display:none;">
+                        <div class="firstalloc-panel-controls">
+                            <span class="firstalloc-range-label">派貨比例：</span>
+                            <input type="range" class="firstalloc-range" min="100" max="200" step="5" value="150" data-firstalloc-range aria-label="首次派貨比例（進階模式）">
+                            <output class="firstalloc-range-value" data-firstalloc-value>150%</output>
+                            <div class="firstalloc-preset-group" role="group" aria-label="首次派貨快捷比例（進階模式）">
+                                <button type="button" class="ez-firstalloc-pct-btn" data-firstalloc-preset="100">100%</button>
+                                <button type="button" class="ez-firstalloc-pct-btn" data-firstalloc-preset="125">125%</button>
+                                <button type="button" class="ez-firstalloc-pct-btn active" data-firstalloc-preset="150">150%</button>
+                                <button type="button" class="ez-firstalloc-pct-btn" data-firstalloc-preset="175">175%</button>
+                                <button type="button" class="ez-firstalloc-pct-btn" data-firstalloc-preset="200">200%</button>
+                            </div>
+                            <span class="firstalloc-formula" data-firstalloc-text>首次派貨 Qty ＝ Safety Qty × 150%（逐店四捨五入）</span>
+                        </div>
+                        <div class="firstalloc-panel-summary">🚚 首次派貨總數：<strong id="advFirstAllocTotal">0</strong> 件（<span id="advFirstAllocStoreCount">0</span> 間店舖）</div>
+                        <div class="ez-firstalloc-warning" role="alert">⚠️ 首次派貨數量只供計算參考，<strong>Buyer 需自行開 STO / PO</strong>；此工具不會自動下單或提交申請。</div>
+                    </div>
                 </div>
 
                 <!-- 統計信息 -->
@@ -813,6 +888,10 @@
                     <div class="stat-item stat-highlight">
                         <label>Safety Stock 總需求:</label>
                         <span id="totalSafetyStock" class="stat-value">0</span>
+                    </div>
+                    <div class="stat-item stat-firstalloc" id="advStatFirstAllocWrap" style="display: none;">
+                        <label>首次派貨總數:</label>
+                        <span id="advStatFirstAlloc" class="stat-value">0</span>
                     </div>
                     <div class="stat-item">
                         <label>Carry 店舖數:</label>
@@ -886,6 +965,7 @@
                                 <th>舖類</th>
                                 <th>貨場面積</th>
                                 <th>Safety Stock</th>
+                                <th id="advFirstAllocTh" style="display:none;">首次派貨 Qty</th>
                                 <th>OM</th>
                                 <th>Carry</th>
                                 <th>需特別關注</th>
@@ -893,7 +973,7 @@
                         </thead>
                         <tbody id="detailTableBody">
                             <tr>
-                                <td colspan="11" class="empty-message">計算後將顯示詳細清單</td>
+                                <td id="advDetailEmptyCell" colspan="11" class="empty-message">計算後將顯示詳細清單</td>
                             </tr>
                         </tbody>
                     </table>
@@ -961,6 +1041,36 @@ MA01,澳門廣場,MO,B,,M,,
                     </div>
                 </div>
 
+                <!-- 選填：首次派貨模式（快速報表共用設定；預設關閉） -->
+                <div class="firstalloc-panel" id="qrFirstAllocPanel" data-firstalloc-card>
+                    <div class="firstalloc-panel-head">
+                        <div class="firstalloc-panel-title">🚚 首次派貨模式 <span class="ez-optional-tag">選填｜預設關閉</span></div>
+                        <label class="ez-firstalloc-switch" title="開啟／關閉首次派貨計算（預設關閉）">
+                            <input type="checkbox" role="switch" aria-checked="false" aria-label="開啟首次派貨模式（快速報表）" data-firstalloc-toggle>
+                            <span class="ez-firstalloc-switch-track" aria-hidden="true"></span>
+                            <span class="ez-firstalloc-switch-text" data-firstalloc-toggle-text>未開啟</span>
+                        </label>
+                    </div>
+                    <p class="firstalloc-panel-desc">按已勾選店舖 <strong>Safety Stock 的 100%–200%</strong>（每 5% 一格）計算首次派貨數量（逐店四捨五入）；開啟後即時顯示實際數字並加入剪貼／Excel 匯出，<strong>只供計算參考，Buyer 需自行開 STO / PO</strong>。</p>
+                    <div class="firstalloc-panel-body" data-firstalloc-details style="display:none;">
+                        <div class="firstalloc-panel-controls">
+                            <span class="firstalloc-range-label">派貨比例：</span>
+                            <input type="range" class="firstalloc-range" min="100" max="200" step="5" value="150" data-firstalloc-range aria-label="首次派貨比例（快速報表）">
+                            <output class="firstalloc-range-value" data-firstalloc-value>150%</output>
+                            <div class="firstalloc-preset-group" role="group" aria-label="首次派貨快捷比例（快速報表）">
+                                <button type="button" class="ez-firstalloc-pct-btn" data-firstalloc-preset="100">100%</button>
+                                <button type="button" class="ez-firstalloc-pct-btn" data-firstalloc-preset="125">125%</button>
+                                <button type="button" class="ez-firstalloc-pct-btn active" data-firstalloc-preset="150">150%</button>
+                                <button type="button" class="ez-firstalloc-pct-btn" data-firstalloc-preset="175">175%</button>
+                                <button type="button" class="ez-firstalloc-pct-btn" data-firstalloc-preset="200">200%</button>
+                            </div>
+                            <span class="firstalloc-formula" data-firstalloc-text>首次派貨 Qty ＝ Safety Qty × 150%（逐店四捨五入）</span>
+                        </div>
+                        <div class="firstalloc-panel-summary">🚚 首次派貨總數（已勾選）：<strong id="qrFirstAllocTotal">0</strong> 件（<span id="qrFirstAllocStoreCount">0</span> 間店舖）</div>
+                        <div class="ez-firstalloc-warning" role="alert">⚠️ 首次派貨數量只供計算參考，<strong>Buyer 需自行開 STO / PO</strong>；此工具不會自動下單或提交申請。</div>
+                    </div>
+                </div>
+
                 <!-- 頂部操作列（第 1 列：SKU、搜尋、全選、複製、匯出） -->
                 <div class="qr-toolbar qr-toolbar-top">
                     <div class="qr-toolbar-left">
@@ -975,6 +1085,7 @@ MA01,澳門廣場,MO,B,,M,,
                     <div class="qr-toolbar-right">
                         <span class="qr-selected-count" id="qrSelectedCount">已選 0 間 (RF)</span>
                         <button id="qrCopyRfBtn" class="btn btn-info btn-sm" disabled title="複製已選 RF 店舖的 SKU、Site Code、Safety Qty（Tab 分隔）">📋 複製 RF 剪貼欄</button>
+                        <button id="qrCopyFirstAllocBtn" class="btn btn-warning btn-sm" style="display:none;" disabled title="複製已勾選且首次派貨數量大於 0 的店舖：SKU、Site Code、首次派貨 Qty（Tab 分隔；Buyer 需自行開 STO / PO）">📋 複製首次派貨剪貼欄</button>
                         <button id="qrExportExcel" class="btn btn-apply btn-lg" disabled>📊 匯出 Excel (.xlsx)</button>
                     </div>
                 </div>
@@ -1027,6 +1138,7 @@ MA01,澳門廣場,MO,B,,M,,
                                 <th>面積</th>
                                 <th>OM</th>
                                 <th class="qr-th-ss">Safety Stock ✎</th>
+                                <th class="qr-th-firstalloc" id="qrFirstAllocTh" style="display:none;">首次派貨 Qty</th>
                                 <th>RF / ND</th>
                             </tr>
                         </thead>
@@ -1049,6 +1161,10 @@ MA01,澳門廣場,MO,B,,M,,
                         <div class="qr-stat-card qr-stat-highlight">
                             <div class="qr-stat-label">Safety Stock 總計</div>
                             <div class="qr-stat-value" id="qrStatTotal">0</div>
+                        </div>
+                        <div class="qr-stat-card qr-stat-firstalloc" id="qrStatFirstAllocCard" style="display:none;">
+                            <div class="qr-stat-label">首次派貨總數</div>
+                            <div class="qr-stat-value" id="qrStatFirstAlloc">0</div>
                         </div>
                         <div class="qr-stat-card">
                             <div class="qr-stat-label">Carry 店鋪</div>
@@ -1102,7 +1218,7 @@ MA01,澳門廣場,MO,B,,M,,
 
         <footer>
             <p>New SKU Safety (Replenishment) Stock Calculator (2026) – SCT · RP Team (Based on a concept by CMPD-Natalie Wong)</p>
-            <p class="app-version"><span id="appVersion">v1.5.2</span><span class="version-sep"> | </span><span id="appBuildDate">2026-11-02</span></p>
+            <p class="app-version"><span id="appVersion">v2.3.0</span><span class="version-sep"> | </span><span id="appBuildDate">2026-12-16</span></p>
         </footer>
     </div>
 
@@ -1117,6 +1233,9 @@ MA01,澳門廣場,MO,B,,M,,
                 <p class="ez-modal-lead">本工具<strong>僅協助計算 Safety Stock</strong>，匯出 Excel <strong>不會</strong>自動更新系統或向 RP Team 提交申請。</p>
                 <div class="ez-modal-highlight">
                     請 Buyer 核對數值後，務必前往 <span class="ez-compliance-path">X:/to RP team</span> 填寫並提交正式申請表。
+                </div>
+                <div class="ez-modal-highlight ez-modal-firstalloc-note" id="ezExportNoticeFirstAlloc" style="display:none;">
+                    🚚 已開啟首次派貨模式：Excel 會加入「首次派貨 Qty」欄位、合計列及「首次派貨」工作表。<strong>首次派貨需由 Buyer 自行開 STO / PO</strong>，此工具不會代為下單。
                 </div>
             </div>
             <div class="ez-modal-actions">

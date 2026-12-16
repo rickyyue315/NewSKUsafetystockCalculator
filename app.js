@@ -104,6 +104,9 @@ class SafetyStockCalculator {
         this.ezStatusFilter = 'all';
         this.ezSearchText = '';
         this.ezRows = [];
+        // 首次派貨模式（預設關閉；開啟後按 Safety Qty 150%–200% 計實際首次派貨數量，只作計算，Buyer 自行開 STO/PO）
+        this.firstAllocEnabled = false;
+        this.firstAllocPct = 150;
         
         this.init();
     }
@@ -719,6 +722,9 @@ class SafetyStockCalculator {
         if (this._eventsBound) return;
         this._eventsBound = true;
 
+        // 首次派貨模式控制（三頁共用開關／滑桿／快捷按鈕）
+        this.setupFirstAllocEvents();
+
         // 店鋪選擇按鈕
         document.getElementById('selectAllBtn')?.addEventListener('click', () => this.selectAllStores());
         document.getElementById('deselectAllBtn')?.addEventListener('click', () => this.deselectAllStores());
@@ -742,14 +748,15 @@ class SafetyStockCalculator {
         // 計算和導出
         document.getElementById('calculateBtn')?.addEventListener('click', () => this.calculate());
         document.getElementById('advCopyRfBtn')?.addEventListener('click', () => this.advCopyRfColumns());
+        document.getElementById('advCopyFirstAllocBtn')?.addEventListener('click', () => this.advCopyFirstAllocColumns());
         document.getElementById('exportBtn')?.addEventListener('click', () => this.exportToCSV());
         document.getElementById('exportExcelBtn')?.addEventListener('click', () => {
             if (this.summaryResults.length === 0) { alert('請先計算結果'); return; }
-            this.confirmAndRunExport(() => this.exportToExcel());
+            this.confirmAndRunExport(() => this.exportToExcel(), { showFirstAlloc: this.firstAllocEnabled });
         });
         document.getElementById('exportExcelWithFormulasBtn')?.addEventListener('click', () => {
             if (this.summaryResults.length === 0) { alert('請先計算結果'); return; }
-            this.confirmAndRunExport(() => this.exportToExcelWithFormulas());
+            this.confirmAndRunExport(() => this.exportToExcelWithFormulas(), { showFirstAlloc: this.firstAllocEnabled });
         });
         document.getElementById('exportConfigBtn')?.addEventListener('click', () => this.exportConfiguration());
         document.getElementById('importBtn')?.addEventListener('click', () => document.getElementById('importFile').click());
@@ -784,7 +791,7 @@ class SafetyStockCalculator {
         document.getElementById('cockpitExportBtn')?.addEventListener('click', () => {
             if (this.summaryResults.length === 0) this.calculate({ silent: true });
             if (this.summaryResults.length === 0) { alert('請先選擇店舖並計算結果'); return; }
-            this.confirmAndRunExport(() => this.exportToExcel());
+            this.confirmAndRunExport(() => this.exportToExcel(), { showFirstAlloc: this.firstAllocEnabled });
         });
         // 回到頂部浮動按鈕：捲動離開頂部超過一屏距離才顯示，在頂部時隱藏
         const backToTopBtn = document.getElementById('backToTopBtn');
@@ -2646,6 +2653,10 @@ class SafetyStockCalculator {
             const storeType = store?.Type || result.type || '';
             
             const carryStatus = result.safetyStock > 0 ? 'Y' : 'FALSE';
+            const firstAllocQty = this.calcFirstAllocQty(result.safetyStock);
+            const firstAllocCell = this.firstAllocEnabled
+                ? `<td class="detail-cell-firstalloc" title="Safety Qty ${result.safetyStock} × ${this.firstAllocPct}%（四捨五入）；Buyer 需自行開 STO / PO">${firstAllocQty}</td>`
+                : '';
             
             // Type 標籤樣式（商業級高對比配色）
             const typeColors = { 'T': '#9f1239', 'M': '#0f766e', 'L': '#0369a1' };
@@ -2664,6 +2675,7 @@ class SafetyStockCalculator {
                 <td><span class="badge category-${result.category.toLowerCase()}">${result.category}</span></td>
                 <td><span class="badge badge-neutral">${store?.Size || result.size}</span></td>
                 <td style="text-align:center; font-weight:700;">${result.safetyStock}</td>
+                ${firstAllocCell}
                 <td>${omName}</td>
                 <td class="carry-status ${carryStatus === 'Y' ? 'carry-yes' : 'carry-no'}">${carryStatus}</td>
                 <td class="special-attention-cell"${isSpecial ? ` title="${specialAttentionTitle()}"` : ''}>${isSpecial ? '⭐ 需特別關注' : ''}</td>
@@ -2809,6 +2821,7 @@ class SafetyStockCalculator {
         if (statsEl.totalShops) statsEl.totalShops.textContent = totalStores;
         if (statsEl.totalSafetyStock) statsEl.totalSafetyStock.textContent = totalSafetyStock;
         if (statsEl.carryShops) statsEl.carryShops.textContent = carryCount;
+        this.updateAdvancedFirstAllocStats();
     }
 
     // ==================== 編輯功能 ====================
@@ -3027,7 +3040,8 @@ class SafetyStockCalculator {
             return;
         }
         const mode = this.calculationMode;
-        let csv = '\uFEFF代號,店鋪名稱,區域,舖類,面積/類型,類型代碼,OM,Safety Stock,Carry\n';
+        const faEnabled = Boolean(this.firstAllocEnabled);
+        let csv = '\uFEFF代號,店鋪名稱,區域,舖類,面積/類型,類型代碼,OM,Safety Stock' + (faEnabled ? ',首次派貨 Qty' : '') + ',Carry\n';
         visibleCheckedRows.forEach(chk => {
             const idx = parseInt(chk.dataset.idx);
             const store = this.stores[idx];
@@ -3037,7 +3051,8 @@ class SafetyStockCalculator {
             const dim = mode === 'mode3' ? this.getStoreTypeLabel(store.Type || 'M') : store.Size;
             const carry = ss > 0 ? 'Y' : '';
             const q = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
-            csv += `${store.Regional},${q(store.Site)},${q(store.Shop)},${store.Class},${q(dim)},${tc},${q(store.OM || '')},${ss},${carry}\n`;
+            const faCol = faEnabled ? `,${this.calcFirstAllocQty(ss)}` : '';
+            csv += `${store.Regional},${q(store.Site)},${q(store.Shop)},${store.Class},${q(dim)},${tc},${q(store.OM || '')},${ss}${faCol},${carry}\n`;
         });
         this.downloadBlob(new Blob([csv], { type: 'text/csv;charset=utf-8;' }), this.generateFileName('safetystock_quickreport', 'csv'));
     }
@@ -3051,16 +3066,18 @@ class SafetyStockCalculator {
         let csv = '\uFEFF'; // BOM for UTF-8
         
         // ========== 第一頁：店舖詳細清單（優先顯示）==========
+        const faEnabledCsv = Boolean(this.firstAllocEnabled);
         csv += '店舖詳細清單\n';
         csv += `生成日期: ${new Date().toLocaleString('zh-TW')}\n\n`;
-        csv += 'HK/MO,代號,店舖,類型代碼,舖類,貨場面積,Safety Stock,Carry,需特別關注\n';
+        csv += 'HK/MO,代號,店舖,類型代碼,舖類,貨場面積,Safety Stock' + (faEnabledCsv ? ',首次派貨 Qty' : '') + ',Carry,需特別關注\n';
 
         this.results.forEach(result => {
             const carry = result.safetyStock > 0 ? 'Y' : 'FALSE';
             const store = this.storeMap.get(result.code);
             const storeSize = store?.Size || result.size;
             const specialFlag = isSpecialAttentionStore(store) ? '需特別關注' : '';
-            csv += `${result.region},${result.code},"${result.name}",${result.typeCode},${result.category},${storeSize},${result.safetyStock},${carry},${specialFlag}\n`;
+            const faCol = faEnabledCsv ? `,${this.calcFirstAllocQty(result.safetyStock)}` : '';
+            csv += `${result.region},${result.code},"${result.name}",${result.typeCode},${result.category},${storeSize},${result.safetyStock}${faCol},${carry},${specialFlag}\n`;
         });
         
         // 分頁分隔（空行）
@@ -3150,6 +3167,7 @@ class SafetyStockCalculator {
                 sku: skuVal,
                 site: store.Site,
                 ss,
+                firstAllocQty: this.calcFirstAllocQty(ss),
                 shop: store.Shop,
                 typeLabel: this.ezFormatTypeLabel(store.Type || 'M'),
                 storeClass: store.Class,
@@ -3164,18 +3182,38 @@ class SafetyStockCalculator {
             return a.site.localeCompare(b.site);
         });
 
-        const detailData = [
-            ['SKU', 'Site Code', 'Safety Qty', '店舖名稱', '類別', 'Class', 'RF/ND', '區域', '面積', 'OM', '備註']
-        ];
+        const advFirstAllocEnabled = Boolean(this.firstAllocEnabled);
+        const advFirstAllocTotal = allExportRows.reduce((s, r) => s + r.firstAllocQty, 0);
+        const advTotalSS = allExportRows.reduce((s, r) => s + (Number(r.ss) || 0), 0);
+        const detailHeader = ['SKU', 'Site Code', 'Safety Qty'];
+        if (advFirstAllocEnabled) detailHeader.push('首次派貨 Qty');
+        detailHeader.push('店舖名稱', '類別', 'Class', 'RF/ND', '區域', '面積', 'OM', '備註');
+        const detailData = [detailHeader];
         allExportRows.forEach(r => {
-            detailData.push([r.sku, r.site, r.ss, r.shop, r.typeLabel, r.storeClass, r.status, r.region, r.size, r.om, r.note]);
+            const row = [r.sku, r.site, r.ss];
+            if (advFirstAllocEnabled) row.push(r.firstAllocQty);
+            row.push(r.shop, r.typeLabel, r.storeClass, r.status, r.region, r.size, r.om, r.note);
+            detailData.push(row);
         });
+        if (advFirstAllocEnabled) {
+            detailData.push([]);
+            detailData.push([
+                '合計', '', advTotalSS, advFirstAllocTotal,
+                '', '', '', '', '', '', '',
+                '⚠️ 首次派貨數量需由 Buyer 自行開 STO / PO（此工具不會自動下單）'
+            ]);
+        }
 
         const wsDetail = XLSX.utils.aoa_to_sheet(detailData);
-        wsDetail['!cols'] = [
-            { wch: 16 }, { wch: 11 }, { wch: 12 }, { wch: 16 }, { wch: 11 },
-            { wch: 8 }, { wch: 9 }, { wch: 7 }, { wch: 7 }, { wch: 10 }, { wch: 18 }
-        ];
+        wsDetail['!cols'] = advFirstAllocEnabled
+            ? [
+                { wch: 16 }, { wch: 11 }, { wch: 12 }, { wch: 14 }, { wch: 16 }, { wch: 11 },
+                { wch: 8 }, { wch: 9 }, { wch: 7 }, { wch: 7 }, { wch: 10 }, { wch: 42 }
+            ]
+            : [
+                { wch: 16 }, { wch: 11 }, { wch: 12 }, { wch: 16 }, { wch: 11 },
+                { wch: 8 }, { wch: 9 }, { wch: 7 }, { wch: 7 }, { wch: 10 }, { wch: 18 }
+            ];
 
         XLSX.utils.book_append_sheet(wb, wsDetail, 'Safety Stock 剪貼清單');
 
@@ -3282,6 +3320,24 @@ class SafetyStockCalculator {
         ];
 
         XLSX.utils.book_append_sheet(wb, wsOmSummary, 'OM彙總');
+
+        if (advFirstAllocEnabled) {
+            const faEntries = this.results.map(r => {
+                const store = this.storeMap.get(r.code);
+                return {
+                    sku: skuVal,
+                    site: r.code,
+                    firstAllocQty: this.calcFirstAllocQty(r.safetyStock),
+                    safetyQty: r.safetyStock,
+                    shop: r.name,
+                    region: r.region,
+                    om: store?.OM || ''
+                };
+            });
+            const wsFa = XLSX.utils.aoa_to_sheet(this.buildFirstAllocSheetAoa(faEntries));
+            wsFa['!cols'] = this.firstAllocSheetCols();
+            XLSX.utils.book_append_sheet(wb, wsFa, '首次派貨 (需自行開STO-PO)');
+        }
         
         // 匯出檔案
         const fileName = this.generateFileName('safetystock', 'xlsx');
@@ -3343,11 +3399,16 @@ class SafetyStockCalculator {
 
         // ========== 第二個工作表：店舖詳細清單（含公式） ==========
         // 需特別關注固定放最後欄（J），D/E/G/I 欄的跨表公式不受影響
+        // 首次派貨 Qty 開啟時加在最後欄（K），不動原有欄位順序及跨表公式
+        const formulaFirstAllocEnabled = Boolean(this.firstAllocEnabled);
+        const formulaFirstAllocPct = this.firstAllocPct || 150;
+        const formulaDetailHeader = ['HK/MO', '代號', '店舖', '類型代碼', '舖類', '貨場面積', 'Safety Stock', 'Carry', 'OM', '需特別關注'];
+        if (formulaFirstAllocEnabled) formulaDetailHeader.push('首次派貨 Qty');
         const detailData = [
             ['店舖詳細清單'],
             [`生成日期: ${dateTimeStr}`],
             [],
-            ['HK/MO', '代號', '店舖', '類型代碼', '舖類', '貨場面積', 'Safety Stock', 'Carry', 'OM', '需特別關注']
+            formulaDetailHeader
         ];
 
         // 對照表數據位置（會在對照表工作表中）
@@ -3379,7 +3440,7 @@ class SafetyStockCalculator {
                     mode
                 );
 
-            detailData.push([
+            const detailRow = [
                 result.region,
                 result.code,
                 result.name,
@@ -3390,7 +3451,11 @@ class SafetyStockCalculator {
                 carryFormula,
                 om,
                 isSpecialAttentionStore(store) ? '需特別關注' : ''
-            ]);
+            ];
+            if (formulaFirstAllocEnabled) {
+                detailRow.push(`ROUND(G${rowNum}*${formulaFirstAllocPct}/100,0)`);
+            }
+            detailData.push(detailRow);
         });
 
         const wsDetail = XLSX.utils.aoa_to_sheet(detailData);
@@ -3406,7 +3471,8 @@ class SafetyStockCalculator {
             { wch: 14 },  // Safety Stock
             { wch: 10 },  // Carry
             { wch: 12 },  // OM
-            { wch: 12 }   // 需特別關注
+            { wch: 12 },  // 需特別關注
+            ...(formulaFirstAllocEnabled ? [{ wch: 14 }] : []) // 首次派貨 Qty
         ];
 
         // 設置公式屬性，使其被識別為公式（靜態數值欄保留原快取值，與網頁一致）
@@ -3426,6 +3492,14 @@ class SafetyStockCalculator {
                     if (wsDetail[carryRef]) {
                         wsDetail[carryRef].f = row[7];
                         wsDetail[carryRef].v = '';
+                    }
+                }
+                // 首次派貨 Qty 列（K）：ROUND(Safety Stock × 比例, 0)
+                if (formulaFirstAllocEnabled && typeof row[10] === 'string' && row[10]) {
+                    const faRef = XLSX.utils.encode_cell({ r: idx, c: 10 });
+                    if (wsDetail[faRef]) {
+                        wsDetail[faRef].f = row[10];
+                        wsDetail[faRef].v = 0;
                     }
                 }
             }
@@ -3642,6 +3716,24 @@ class SafetyStockCalculator {
         XLSX.utils.book_append_sheet(wb, wsOmSummary, 'OM彙總');
         
         // 匯出檔案
+        if (formulaFirstAllocEnabled) {
+            const faEntries = this.results.map(r => {
+                const store = this.storeMap.get(r.code);
+                return {
+                    sku: this.ezSku || '',
+                    site: r.code,
+                    firstAllocQty: this.calcFirstAllocQty(r.safetyStock),
+                    safetyQty: r.safetyStock,
+                    shop: r.name,
+                    region: r.region,
+                    om: store?.OM || ''
+                };
+            });
+            const wsFa = XLSX.utils.aoa_to_sheet(this.buildFirstAllocSheetAoa(faEntries));
+            wsFa['!cols'] = this.firstAllocSheetCols();
+            XLSX.utils.book_append_sheet(wb, wsFa, '首次派貨 (需自行開STO-PO)');
+        }
+
         const fileName = this.generateFileName('safetystock_formulas', 'xlsx');
         XLSX.writeFile(wb, fileName);
     }
@@ -5377,8 +5469,9 @@ class SafetyStockCalculator {
         document.getElementById('qrDeselectAll')?.addEventListener('click', () => this.qrToggleAll(false));
         document.getElementById('qrCheckAll')?.addEventListener('change', (e) => this.qrToggleAll(e.target.checked));
         document.getElementById('qrCopyRfBtn')?.addEventListener('click', () => this.qrCopyRfColumns());
+        document.getElementById('qrCopyFirstAllocBtn')?.addEventListener('click', () => this.qrCopyFirstAllocColumns());
         document.getElementById('qrExportExcel')?.addEventListener('click', () => {
-            this.confirmAndRunExport(() => this.qrExportExcel());
+            this.confirmAndRunExport(() => this.qrExportExcel(), { showFirstAlloc: this.firstAllocEnabled });
         });
 
         // 區域快速篩選
@@ -5438,6 +5531,8 @@ class SafetyStockCalculator {
         this.updateQuickReportModeUI();
         const mode = this.calculationMode;
         const dimensionMeta = this.getQuickReportDimensionMeta(mode);
+        const firstAllocEnabled = Boolean(this.firstAllocEnabled);
+        this.syncFirstAllocControls();
 
         // 按區域 → 舖類 → 名稱排序
         const sorted = [...this.stores].sort((a, b) => {
@@ -5473,6 +5568,9 @@ class SafetyStockCalculator {
                     : '');
             const searchHay = `${store.Site} ${store.Shop} ${store.OM || ''} ${store.Regional} ${store.Class} ${store.Size} ${store.Type || 'M'}`.toLowerCase();
 
+            const firstAllocCell = firstAllocEnabled
+                ? `<td class="qr-cell-firstalloc${ss > 0 ? '' : ' is-zero'}" title="Safety Qty ${ss} × ${this.firstAllocPct}%（四捨五入）；Buyer 需自行開 STO / PO">${this.calcFirstAllocQty(ss)}</td>`
+                : '';
             html += `<tr data-orig="${origIdx}" data-region="${escapeHtml(store.Regional)}" data-class="${escapeHtml(store.Class)}" data-type="${escapeHtml(store.Type || 'M')}" data-size="${escapeHtml(store.Size)}" data-om="${escapeHtml(store.OM || '')}" data-special="${isSpecialAttentionStore(store) ? '1' : '0'}" data-search="${escapeHtml(searchHay)}">
                 <td><input type="checkbox" class="qr-chk" data-idx="${origIdx}" aria-label="選擇 ${escapeHtml(store.Shop)}" ${checked}></td>
                 <td>${specialMark}${escapeHtml(store.Site)}</td>
@@ -5482,6 +5580,7 @@ class SafetyStockCalculator {
                 <td>${escapeHtml(dimensionValue)}</td>
                 <td>${escapeHtml(store.OM || '')}</td>
                 <td class="qr-cell-ss"><input type="number" min="0" step="1" class="qr-ss-input ${isCustom ? 'is-custom' : ''}" data-site="${escapeHtml(store.Site)}" data-idx="${origIdx}" value="${ss}" aria-label="${escapeHtml(store.Site)} Safety Stock"></td>
+                ${firstAllocCell}
                 <td class="qr-cell-carry">${statusBadge}</td>
             </tr>`;
         });
@@ -5521,10 +5620,16 @@ class SafetyStockCalculator {
         const inp = row.querySelector('.qr-ss-input');
         const cell = row.querySelector('.qr-cell-carry');
         if (!cell) return;
-        const isRf = Boolean(chk?.checked) && (parseInt(inp?.value || '0', 10) > 0);
+        const ssVal = Math.max(0, parseInt(inp?.value || '0', 10) || 0);
+        const isRf = Boolean(chk?.checked) && ssVal > 0;
         cell.innerHTML = isRf
             ? '<span class="ez-badge-rf">RF</span>'
             : '<span class="ez-badge-nd">ND</span>';
+        const faCell = row.querySelector('.qr-cell-firstalloc');
+        if (faCell) {
+            faCell.textContent = String(this.calcFirstAllocQty(ssVal));
+            faCell.classList.toggle('is-zero', !(ssVal > 0));
+        }
     }
 
     /** 全選/取消全選（僅可見行） */
@@ -5606,6 +5711,12 @@ class SafetyStockCalculator {
             if (exportBtn) exportBtn.disabled = true;
             const copyBtn = document.getElementById('qrCopyRfBtn');
             if (copyBtn) copyBtn.disabled = true;
+            const copyFaBtn = document.getElementById('qrCopyFirstAllocBtn');
+            if (copyFaBtn) copyFaBtn.disabled = true;
+            const faTotalEl = document.getElementById('qrFirstAllocTotal');
+            if (faTotalEl) faTotalEl.textContent = '0';
+            const faCountEl = document.getElementById('qrFirstAllocStoreCount');
+            if (faCountEl) faCountEl.textContent = '0';
             return;
         }
 
@@ -5614,8 +5725,11 @@ class SafetyStockCalculator {
         if (exportBtn) exportBtn.disabled = false;
         const copyBtn = document.getElementById('qrCopyRfBtn');
         if (copyBtn) copyBtn.disabled = false;
+        const copyFaBtn = document.getElementById('qrCopyFirstAllocBtn');
+        if (copyFaBtn) copyFaBtn.disabled = false;
 
-        let totalSS = 0, carryCount = 0;
+        const firstAllocEnabled = Boolean(this.firstAllocEnabled);
+        let totalSS = 0, carryCount = 0, totalFirstAlloc = 0, firstAllocStoreCount = 0;
         const typeSummary = {};
         const omSummary = {};
         const typeOrder = { T: 1, M: 2, L: 3 };
@@ -5626,6 +5740,9 @@ class SafetyStockCalculator {
             const ss = this.getStoreSafetyStock(store, mode);
             totalSS += ss;
             if (ss > 0) carryCount++;
+            const fa = this.calcFirstAllocQty(ss);
+            totalFirstAlloc += fa;
+            if (fa > 0) firstAllocStoreCount++;
 
             // 類型彙總
             const tc = this.buildModeTypeCode(store, mode);
@@ -5667,14 +5784,29 @@ class SafetyStockCalculator {
         document.getElementById('qrStatCarry').textContent = carryCount;
         document.getElementById('qrStatAvg').textContent = avg;
         document.getElementById('qrSelectedCount').textContent = `已選 ${carryCount} 間 (RF) / ${this.stores.length - carryCount} 間 (ND)`;
+        const statFaCard = document.getElementById('qrStatFirstAllocCard');
+        if (statFaCard) statFaCard.style.display = firstAllocEnabled ? '' : 'none';
+        const statFa = document.getElementById('qrStatFirstAlloc');
+        if (statFa) statFa.textContent = firstAllocEnabled ? totalFirstAlloc.toLocaleString() : '0';
+        const panelFaTotal = document.getElementById('qrFirstAllocTotal');
+        if (panelFaTotal) panelFaTotal.textContent = totalFirstAlloc.toLocaleString();
+        const panelFaCount = document.getElementById('qrFirstAllocStoreCount');
+        if (panelFaCount) panelFaCount.textContent = String(firstAllocStoreCount);
 
         // tfoot 合計行
         if (tfoot) {
-            tfoot.innerHTML = `<tr>
-                <td></td><td colspan="6" style="text-align:right">合計：</td>
-                <td style="text-align:center">${totalSS}</td>
-                <td style="text-align:center">${carryCount}</td>
-            </tr>`;
+            tfoot.innerHTML = firstAllocEnabled
+                ? `<tr>
+                    <td></td><td colspan="7" style="text-align:right">合計：</td>
+                    <td style="text-align:center">${totalSS}</td>
+                    <td style="text-align:center;color:#b45309;font-weight:700;">${totalFirstAlloc}</td>
+                    <td style="text-align:center">${carryCount}</td>
+                </tr>`
+                : `<tr>
+                    <td></td><td colspan="6" style="text-align:right">合計：</td>
+                    <td style="text-align:center">${totalSS}</td>
+                    <td style="text-align:center">${carryCount}</td>
+                </tr>`;
         }
 
         // 類型彙總表
@@ -5849,6 +5981,7 @@ class SafetyStockCalculator {
                 sku: skuVal,
                 site: store.Site,
                 ss,
+                firstAllocQty: this.calcFirstAllocQty(ss),
                 shop: store.Shop,
                 typeLabel: this.ezFormatTypeLabel(store.Type || 'M'),
                 storeClass: store.Class,
@@ -5863,15 +5996,36 @@ class SafetyStockCalculator {
             return a.site.localeCompare(b.site);
         });
 
-        const ws1Aoa = [
-            ['SKU', 'Site Code', 'Safety Qty', '店舖名稱', '類別', 'Class', 'RF/ND', '區域', '面積', 'OM', '備註'],
-            ...pasteRows.map(r => [r.sku, r.site, r.ss, r.shop, r.typeLabel, r.storeClass, r.status, r.region, r.size, r.om, r.note])
-        ];
+        const qrFirstAllocEnabled = Boolean(this.firstAllocEnabled);
+        const qrFirstAllocTotal = pasteRows.reduce((s, r) => s + r.firstAllocQty, 0);
+        const ws1Header = ['SKU', 'Site Code', 'Safety Qty'];
+        if (qrFirstAllocEnabled) ws1Header.push('首次派貨 Qty');
+        ws1Header.push('店舖名稱', '類別', 'Class', 'RF/ND', '區域', '面積', 'OM', '備註');
+        const ws1Aoa = [ws1Header];
+        pasteRows.forEach(r => {
+            const row = [r.sku, r.site, r.ss];
+            if (qrFirstAllocEnabled) row.push(r.firstAllocQty);
+            row.push(r.shop, r.typeLabel, r.storeClass, r.status, r.region, r.size, r.om, r.note);
+            ws1Aoa.push(row);
+        });
+        if (qrFirstAllocEnabled) {
+            ws1Aoa.push([]);
+            ws1Aoa.push([
+                '合計', '', totalSS, qrFirstAllocTotal,
+                '', '', '', '', '', '', '',
+                '⚠️ 首次派貨數量需由 Buyer 自行開 STO / PO（此工具不會自動下單）'
+            ]);
+        }
         const ws1 = XLSX.utils.aoa_to_sheet(ws1Aoa);
-        ws1['!cols'] = [
-            { wch: 16 }, { wch: 11 }, { wch: 12 }, { wch: 16 }, { wch: 11 },
-            { wch: 8 }, { wch: 9 }, { wch: 7 }, { wch: 7 }, { wch: 10 }, { wch: 18 }
-        ];
+        ws1['!cols'] = qrFirstAllocEnabled
+            ? [
+                { wch: 16 }, { wch: 11 }, { wch: 12 }, { wch: 14 }, { wch: 16 }, { wch: 11 },
+                { wch: 8 }, { wch: 9 }, { wch: 7 }, { wch: 7 }, { wch: 10 }, { wch: 42 }
+            ]
+            : [
+                { wch: 16 }, { wch: 11 }, { wch: 12 }, { wch: 16 }, { wch: 11 },
+                { wch: 8 }, { wch: 9 }, { wch: 7 }, { wch: 7 }, { wch: 10 }, { wch: 18 }
+            ];
         XLSX.utils.book_append_sheet(wb, ws1, 'Safety Stock 剪貼清單');
 
         // Sheet 2：類型彙總
@@ -5895,6 +6049,26 @@ class SafetyStockCalculator {
             { wch: 12 }, { wch: 8 }, { wch: 8 }, { wch: 8 }, { wch: 8 }, { wch: 8 }
         ];
         XLSX.utils.book_append_sheet(wb, ws4, '對照表');
+
+        // 選填：首次派貨清單工作表（只於開啟首次派貨模式時加入）
+        if (qrFirstAllocEnabled) {
+            const faEntries = visibleCheckedRows.map(chk => {
+                const store = this.stores[parseInt(chk.dataset.idx, 10)];
+                const ss = this.getStoreSafetyStock(store, mode);
+                return {
+                    sku: skuVal,
+                    site: store.Site,
+                    firstAllocQty: this.calcFirstAllocQty(ss),
+                    safetyQty: ss,
+                    shop: store.Shop,
+                    region: store.Regional,
+                    om: store.OM || ''
+                };
+            });
+            const wsFa = XLSX.utils.aoa_to_sheet(this.buildFirstAllocSheetAoa(faEntries));
+            wsFa['!cols'] = this.firstAllocSheetCols();
+            XLSX.utils.book_append_sheet(wb, wsFa, '首次派貨 (需自行開STO-PO)');
+        }
 
         const now = new Date();
         const dateStr = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}`;
@@ -5991,14 +6165,20 @@ class SafetyStockCalculator {
                     type: Array.from(this.ezBias.type),
                     size: Array.from(this.ezBias.size),
                     strength: this.ezBias.strength
+                },
+                firstAllocation: {
+                    enabled: this.firstAllocEnabled,
+                    pct: this.firstAllocPct
                 }
             };
             localStorage.setItem('safetyStock_easyMode_v1', JSON.stringify(payload));
+            this.saveFirstAllocState();
         } catch (e) {}
     }
 
     ezLoadState() {
         try {
+            const loadedGlobalFirstAlloc = this.loadFirstAllocState();
             const raw = localStorage.getItem('safetyStock_easyMode_v1');
             if (!raw) return;
             const data = JSON.parse(raw);
@@ -6016,6 +6196,12 @@ class SafetyStockCalculator {
                 if (Array.isArray(data.bias.type)) this.ezBias.type = new Set(data.bias.type.filter(v => ['T', 'M', 'L'].includes(v)));
                 if (Array.isArray(data.bias.size)) this.ezBias.size = new Set(data.bias.size.filter(v => ['XL', 'L', 'M', 'S', 'XS'].includes(v)));
                 if ([1.4, 1.75].includes(Number(data.bias.strength))) this.ezBias.strength = Number(data.bias.strength);
+            }
+            // 兼容舊版只存在簡易模式 payload 的首次派貨設定
+            if (!loadedGlobalFirstAlloc && data.firstAllocation && typeof data.firstAllocation === 'object') {
+                this.firstAllocEnabled = Boolean(data.firstAllocation.enabled);
+                const savedPct = this.normalizeFirstAllocPct(data.firstAllocation.pct);
+                if (savedPct !== null) this.firstAllocPct = savedPct;
             }
         } catch (e) {}
     }
@@ -6043,6 +6229,191 @@ class SafetyStockCalculator {
         if (customInput) customInput.value = isPreset ? '' : String(this.ezDays);
         if (customWrap) customWrap.classList.toggle('active', !isPreset);
         this.ezRenderBiasUI();
+        this.syncFirstAllocControls();
+    }
+
+    // ==================== 首次派貨模式（三頁共用設定；預設關閉） ====================
+
+    normalizeFirstAllocPct(value) {
+        const n = Math.round(Number(value));
+        if (!Number.isFinite(n)) return null;
+        return Math.min(200, Math.max(100, Math.round(n / 5) * 5));
+    }
+
+    loadFirstAllocState() {
+        try {
+            const raw = localStorage.getItem('safetyStock_firstAllocation_v1');
+            if (!raw) return false;
+            const data = JSON.parse(raw);
+            if (data && typeof data === 'object') {
+                this.firstAllocEnabled = Boolean(data.enabled);
+                const pct = this.normalizeFirstAllocPct(data.pct);
+                if (pct !== null) this.firstAllocPct = pct;
+                return true;
+            }
+        } catch (e) {}
+        return false;
+    }
+
+    saveFirstAllocState() {
+        try {
+            localStorage.setItem('safetyStock_firstAllocation_v1', JSON.stringify({
+                enabled: Boolean(this.firstAllocEnabled),
+                pct: this.firstAllocPct || 150
+            }));
+        } catch (e) {}
+    }
+
+    /** 首次派貨 Qty：Safety Qty × 所選比例（逐店四捨五入）；未開啟時一律 0 */
+    calcFirstAllocQty(safetyQty) {
+        if (!this.firstAllocEnabled) return 0;
+        const ss = Number(safetyQty) || 0;
+        return Math.round(ss * (this.firstAllocPct || 150) / 100);
+    }
+
+    /** 同步三頁所有首次派貨控制項、欄位與按鈕顯示 */
+    syncFirstAllocControls() {
+        const enabled = Boolean(this.firstAllocEnabled);
+        const pct = this.firstAllocPct || 150;
+        document.querySelectorAll('[data-firstalloc-toggle]').forEach(el => {
+            el.checked = enabled;
+            el.setAttribute('aria-checked', enabled ? 'true' : 'false');
+        });
+        document.querySelectorAll('[data-firstalloc-toggle-text]').forEach(el => {
+            el.textContent = enabled ? '已開啟' : '未開啟';
+        });
+        document.querySelectorAll('[data-firstalloc-details]').forEach(el => {
+            el.style.display = enabled ? '' : 'none';
+        });
+        document.querySelectorAll('[data-firstalloc-card]').forEach(el => {
+            el.classList.toggle('is-active', enabled);
+        });
+        document.querySelectorAll('[data-firstalloc-range]').forEach(el => {
+            el.value = String(pct);
+        });
+        document.querySelectorAll('[data-firstalloc-preset]').forEach(btn => {
+            btn.classList.toggle('active', Number(btn.dataset.firstallocPreset) === pct);
+        });
+        document.querySelectorAll('[data-firstalloc-value]').forEach(el => {
+            el.textContent = `${pct}%`;
+        });
+        document.querySelectorAll('[data-firstalloc-text]').forEach(el => {
+            el.textContent = `首次派貨 Qty ＝ Safety Qty × ${pct}%（逐店四捨五入）`;
+        });
+
+        const toggleVis = (id, show) => {
+            const el = document.getElementById(id);
+            if (el) el.style.display = show ? '' : 'none';
+        };
+        toggleVis('ezCopyFirstAllocBtn', enabled);
+        toggleVis('advCopyFirstAllocBtn', enabled);
+        toggleVis('qrCopyFirstAllocBtn', enabled);
+        toggleVis('advFirstAllocTh', enabled);
+        toggleVis('qrFirstAllocTh', enabled);
+        toggleVis('qrStatFirstAllocCard', enabled);
+        toggleVis('ezKpiFirstAllocCard', enabled);
+        const ezTh = document.getElementById('ezFirstAllocTh');
+        if (ezTh) {
+            ezTh.style.display = enabled ? '' : 'none';
+            if (enabled) ezTh.innerHTML = `首次派貨 Qty <small>(${pct}%)</small>`;
+        }
+        const advEmpty = document.getElementById('advDetailEmptyCell');
+        if (advEmpty) advEmpty.setAttribute('colspan', enabled ? '12' : '11');
+    }
+
+    setupFirstAllocEvents() {
+        if (this._firstAllocEventsBound) return;
+        this._firstAllocEventsBound = true;
+
+        document.querySelectorAll('[data-firstalloc-toggle]').forEach(toggle => {
+            toggle.addEventListener('change', (e) => {
+                this.updateFirstAllocSetting({ enabled: Boolean(e.target.checked) });
+            });
+        });
+
+        document.querySelectorAll('[data-firstalloc-preset]').forEach(btn => {
+            btn.addEventListener('click', () => {
+                this.updateFirstAllocSetting({ pct: Number(btn.dataset.firstallocPreset) });
+            });
+        });
+
+        document.querySelectorAll('[data-firstalloc-range]').forEach(range => {
+            range.addEventListener('input', (e) => {
+                this.updateFirstAllocSetting({ pct: Number(e.target.value) });
+            });
+        });
+    }
+
+    updateFirstAllocSetting(patch = {}) {
+        if (typeof patch.enabled === 'boolean') this.firstAllocEnabled = patch.enabled;
+        if (patch.pct !== undefined) {
+            const pct = this.normalizeFirstAllocPct(patch.pct);
+            if (pct !== null) this.firstAllocPct = pct;
+        }
+        this.ezSaveState();
+        this.syncFirstAllocControls();
+        this.refreshFirstAllocViews();
+    }
+
+    /** 首次派貨設定變更後，重新整理三個模式的介面數字 */
+    refreshFirstAllocViews() {
+        if (typeof this.ezRecalculate === 'function' && Array.isArray(this.ezRows)) {
+            this.ezRecalculate();
+        }
+        if (this.summaryResults && this.summaryResults.length > 0) {
+            this.displayResults();
+        } else {
+            this.updateAdvancedFirstAllocStats();
+        }
+        const qrBody = document.getElementById('qrTableBody');
+        if (qrBody && this.stores.length > 0) {
+            this.renderQuickReport();
+        }
+    }
+
+    updateAdvancedFirstAllocStats() {
+        const enabled = Boolean(this.firstAllocEnabled);
+        const wrap = document.getElementById('advStatFirstAllocWrap');
+        if (wrap) wrap.style.display = enabled ? '' : 'none';
+        const qtyList = (this.results || []).map(r => this.calcFirstAllocQty(r.safetyStock));
+        const total = qtyList.reduce((sum, q) => sum + q, 0);
+        const count = qtyList.filter(q => q > 0).length;
+        const stat = document.getElementById('advStatFirstAlloc');
+        if (stat) stat.textContent = total.toLocaleString();
+        const totalEl = document.getElementById('advFirstAllocTotal');
+        if (totalEl) totalEl.textContent = total.toLocaleString();
+        const countEl = document.getElementById('advFirstAllocStoreCount');
+        if (countEl) countEl.textContent = String(count);
+    }
+
+    /** 建立「首次派貨 (需自行開STO-PO)」工作表內容（只列首次派貨 Qty > 0 的店舖） */
+    buildFirstAllocSheetAoa(entries) {
+        const pct = this.firstAllocPct || 150;
+        const aoa = [['SKU', 'Site Code', '首次派貨 Qty', 'Safety Qty', '比例', '店舖名稱', '區域', 'OM', '備註']];
+        let totalFa = 0;
+        let totalSs = 0;
+        (entries || []).forEach(e => {
+            const fa = Number(e.firstAllocQty) || 0;
+            if (fa <= 0) return;
+            const ss = Number(e.safetyQty) || 0;
+            totalFa += fa;
+            totalSs += ss;
+            aoa.push([
+                e.sku !== undefined ? e.sku : (this.ezSku || ''),
+                e.site, fa, ss, `${pct}%`, e.shop || '', e.region || '', e.om || '',
+                'Buyer 自行開 STO / PO'
+            ]);
+        });
+        aoa.push([]);
+        aoa.push(['合計', '', totalFa, totalSs, '', '', '', '', '⚠️ 首次派貨僅供計算參考，需由 Buyer 自行開 STO / PO']);
+        return aoa;
+    }
+
+    firstAllocSheetCols() {
+        return [
+            { wch: 16 }, { wch: 11 }, { wch: 14 }, { wch: 10 }, { wch: 7 },
+            { wch: 16 }, { wch: 7 }, { wch: 10 }, { wch: 42 }
+        ];
     }
 
     ezPopulateOmSelect() {
@@ -6288,6 +6659,9 @@ class SafetyStockCalculator {
                 this.ezRecalculate();
             });
         });
+
+        // 選填：首次派貨模式 — 開關／比例控制由 setupFirstAllocEvents() 統一綁定（三頁共用）
+        document.getElementById('ezCopyFirstAllocBtn')?.addEventListener('click', () => this.ezCopyFirstAllocColumns());
 
         // Step 4: 篩選分頁、搜尋、重設手動值、複製與匯出 Excel
         document.querySelectorAll('#ezStatusFilterTabs .ez-ftab').forEach(btn => {
@@ -6738,7 +7112,9 @@ class SafetyStockCalculator {
             this.ezHasAnyBias() ||
             Object.keys(this.ezManualOverrides).length > 0 ||
             this.ezStatusFilter !== 'all' ||
-            Boolean(this.ezSearchText);
+            Boolean(this.ezSearchText) ||
+            this.firstAllocEnabled ||
+            this.firstAllocPct !== 150;
 
         if (hasSomething && typeof window.confirm === 'function') {
             const ok = window.confirm(
@@ -6746,7 +7122,8 @@ class SafetyStockCalculator {
                 '• SKU 及 Target Qty 會清空\n' +
                 '• Safety Stock 日數回復 7 日（正常業務標準）\n' +
                 `• 已設為不派的 ${this.ezExcludedSites.size} 間店舖會回復照派\n` +
-                '• 配貨偏重回復預設標準、手動修改的 Safety Qty 會清除\n\n' +
+                '• 配貨偏重回復預設標準、手動修改的 Safety Qty 會清除\n' +
+                '• 首次派貨模式回復預設關閉（150%）\n\n' +
                 '（店鋪名單、權重及對照表設定不受影響）'
             );
             if (!ok) return;
@@ -6764,6 +7141,8 @@ class SafetyStockCalculator {
         this.ezManualOverrides = {};
         this.ezStatusFilter = 'all';
         this.ezSearchText = '';
+        this.firstAllocEnabled = false;
+        this.firstAllocPct = 150;
 
         // 清空搜尋類輸入框與狀態分頁
         ['ezExcludeInput', 'ezPickerFilter', 'ezTableSearch'].forEach(id => {
@@ -6777,12 +7156,16 @@ class SafetyStockCalculator {
         });
 
         // 同時清掉瀏覽器記憶的輸入狀態，避免重新載入又復原
-        try { localStorage.removeItem('safetyStock_easyMode_v1'); } catch (e) {}
+        try {
+            localStorage.removeItem('safetyStock_easyMode_v1');
+            localStorage.removeItem('safetyStock_firstAllocation_v1');
+        } catch (e) {}
         this.ezSaveState();
         this.ezSyncInputsToUI();
         this.ezRenderExcludedUI();
-        this.ezRecalculate();
-        this.ezShowToast('↺ 已重設所有輸入，回復預設狀態（7 日、全派）');
+        this.syncFirstAllocControls();
+        this.refreshFirstAllocViews();
+        this.ezShowToast('↺ 已重設所有輸入，回復預設狀態（7 日、全派、首次派貨關閉）');
     }
 
     ezRecalculate() {
@@ -6816,6 +7199,7 @@ class SafetyStockCalculator {
             const hasManual = Object.prototype.hasOwnProperty.call(this.ezManualOverrides, store.Site);
             const safetyQty = hasManual ? this.ezManualOverrides[store.Site] : autoQty;
             const status = safetyQty > 0 ? 'RF' : 'ND';
+            const firstAllocQty = this.calcFirstAllocQty(safetyQty);
             const notes = [];
             if (isExcluded) notes.push('不派(已排除)');
             if (getSaleStoreNote(store.Site)) notes.push('特賣場');
@@ -6832,6 +7216,7 @@ class SafetyStockCalculator {
                 size: store.Size,
                 om: store.OM || '',
                 safetyQty,
+                firstAllocQty,
                 status,
                 isExcluded,
                 hasManual,
@@ -6851,6 +7236,8 @@ class SafetyStockCalculator {
         const rfCount = rows.filter(r => r.status === 'RF').length;
         const ndCount = rows.length - rfCount;
         const actualTotal = rows.reduce((sum, r) => sum + r.safetyQty, 0);
+        const firstAllocTotal = rows.reduce((sum, r) => sum + r.firstAllocQty, 0);
+        const firstAllocStoreCount = rows.filter(r => r.firstAllocQty > 0).length;
 
         // 佔比＋實時件數預覽（需在 rows 計算後更新）
         this.ezUpdateRatioPreview(effectiveMatrix, activeStores, rows);
@@ -6866,6 +7253,21 @@ class SafetyStockCalculator {
         setEl('ezCountAll', String(rows.length));
         setEl('ezCountRf', String(rfCount));
         setEl('ezCountNd', String(ndCount));
+
+        // 首次派貨：只有開啟時才顯示實際數字（KPI、摘要、表格欄位）
+        const firstAllocEnabled = Boolean(this.firstAllocEnabled);
+        const firstAllocPct = this.firstAllocPct || 150;
+        const firstAllocKpiCard = document.getElementById('ezKpiFirstAllocCard');
+        if (firstAllocKpiCard) firstAllocKpiCard.style.display = firstAllocEnabled ? '' : 'none';
+        setEl('ezKpiFirstAllocPct', `${firstAllocPct}%`);
+        setEl('ezKpiFirstAllocTotal', firstAllocTotal.toLocaleString());
+        setEl('ezFirstAllocTotal', firstAllocTotal.toLocaleString());
+        setEl('ezFirstAllocStoreCount', String(firstAllocStoreCount));
+        const firstAllocTh = document.getElementById('ezFirstAllocTh');
+        if (firstAllocTh) {
+            firstAllocTh.style.display = firstAllocEnabled ? '' : 'none';
+            if (firstAllocEnabled) firstAllocTh.innerHTML = `首次派貨 Qty <small>(${firstAllocPct}%)</small>`;
+        }
 
         const resetBtn = document.getElementById('ezResetManualBtn');
         if (resetBtn) {
@@ -6913,10 +7315,12 @@ class SafetyStockCalculator {
         const tbody = document.getElementById('ezPreviewBody');
         if (!tbody) return;
 
+        const firstAllocEnabled = Boolean(this.firstAllocEnabled);
+        const colSpan = firstAllocEnabled ? 11 : 10;
         const hasData = this.ezTargetQty > 0 || Object.keys(this.ezManualOverrides).length > 0;
         if (!hasData) {
             tbody.innerHTML = `<tr>
-                <td colspan="10" class="ez-empty-cell">
+                <td colspan="${colSpan}" class="ez-empty-cell">
                     👆 請於上方步驟 1 輸入 <strong>Target Qty</strong>（月銷售目標），系統會立即自動計算各店 Safety Qty 及 RF / ND 標記
                 </td>
             </tr>`;
@@ -6934,7 +7338,7 @@ class SafetyStockCalculator {
         });
 
         if (filtered.length === 0) {
-            tbody.innerHTML = `<tr><td colspan="10" class="ez-empty-cell">沒有符合條件的店舖</td></tr>`;
+            tbody.innerHTML = `<tr><td colspan="${colSpan}" class="ez-empty-cell">沒有符合條件的店舖</td></tr>`;
             return;
         }
 
@@ -6950,12 +7354,16 @@ class SafetyStockCalculator {
             const saleIcon = getSaleStoreNote(r.site)
                 ? ' <span title="特賣場：新產品一般無須派貨">🏷️</span>'
                 : '';
+            const firstAllocCell = firstAllocEnabled
+                ? `<td class="ez-cell-firstalloc${r.firstAllocQty > 0 ? '' : ' is-zero'}" title="${r.firstAllocQty > 0 ? `Safety Qty ${r.safetyQty} × ${this.firstAllocPct}%（四捨五入）；Buyer 需自行開 STO / PO` : '沒有 Safety Qty，無需首次派貨'}">${r.firstAllocQty > 0 ? r.firstAllocQty.toLocaleString() : '0'}</td>`
+                : '';
             return `<tr class="${r.status === 'ND' ? 'ez-row-nd' : ''}">
                 <td class="ez-cell-mono">${skuDisplay}</td>
                 <td class="ez-cell-mono">${escapeHtml(r.site)}</td>
                 <td class="ez-cell-qty">
                     <input type="number" min="0" step="1" class="ez-qty-input ${r.hasManual ? 'is-manual' : ''}" data-site="${escapeHtml(r.site)}" value="${r.safetyQty}" aria-label="${escapeHtml(r.site)} Safety Qty">
                 </td>
+                ${firstAllocCell}
                 <td>${escapeHtml(r.shop)}${saleIcon}${specialIcon}</td>
                 <td>${escapeHtml(r.typeLabel)}</td>
                 <td><strong>${escapeHtml(r.storeClass)}</strong></td>
@@ -6984,6 +7392,25 @@ class SafetyStockCalculator {
         }
     }
 
+    ezCopyFirstAllocColumns() {
+        if (!this.firstAllocEnabled) {
+            alert('請先開啟「首次派貨模式」再複製首次派貨剪貼欄。');
+            return;
+        }
+        const rows = this.ezRows.filter(r => r.firstAllocQty > 0);
+        if (rows.length === 0) {
+            alert('目前未有首次派貨數量大於 0 的店舖，請先輸入 Target Qty。');
+            return;
+        }
+        const text = rows.map(r => `${this.ezSku}\t${r.site}\t${r.firstAllocQty}`).join('\n');
+        const onSuccess = () => this.ezShowToast(`📋 已複製 ${rows.length} 間店舖首次派貨（SKU / Site Code / 首次派貨 Qty，${this.firstAllocPct}%）；Buyer 需自行開 STO / PO`);
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(text).then(onSuccess).catch(() => this.ezFallbackCopy(text, onSuccess));
+        } else {
+            this.ezFallbackCopy(text, onSuccess);
+        }
+    }
+
     ezFallbackCopy(text, onSuccess) {
         const ta = document.createElement('textarea');
         ta.value = text;
@@ -7002,15 +7429,23 @@ class SafetyStockCalculator {
     }
 
     ezExportCsvFallback() {
-        const header = ['SKU', 'Site Code', 'Safety Qty', '店舖名稱', '類別', 'Class', 'RF/ND', '區域', '面積', 'OM', '備註'];
+        const firstAllocEnabled = Boolean(this.firstAllocEnabled);
+        const header = ['SKU', 'Site Code', 'Safety Qty'];
+        if (firstAllocEnabled) header.push('首次派貨 Qty');
+        header.push('店舖名稱', '類別', 'Class', 'RF/ND', '區域', '面積', 'OM', '備註');
         const esc = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
         const lines = [header.map(esc).join(',')];
         this.ezRows.forEach(r => {
-            lines.push([
-                this.ezSku, r.site, r.safetyQty, r.shop, r.typeLabel,
-                r.storeClass, r.status, r.region, r.size, r.om, r.note
-            ].map(esc).join(','));
+            const row = [this.ezSku, r.site, r.safetyQty];
+            if (firstAllocEnabled) row.push(r.firstAllocQty);
+            row.push(r.shop, r.typeLabel, r.storeClass, r.status, r.region, r.size, r.om, r.note);
+            lines.push(row.map(esc).join(','));
         });
+        if (firstAllocEnabled) {
+            const totalFirstAlloc = this.ezRows.reduce((sum, r) => sum + r.firstAllocQty, 0);
+            lines.push('');
+            lines.push(['合計', '', '', totalFirstAlloc, '', '', '', '', '', '', '', `⚠️ 首次派貨需由 Buyer 自行開 STO/PO（比例 ${this.firstAllocPct}%）`].map(esc).join(','));
+        }
         const csv = '\uFEFF' + lines.join('\r\n');
         const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
         const safeSku = this.ezSku ? `${this.ezSku.replace(/[^a-zA-Z0-9_-]/g, '')}_` : '';
@@ -7019,7 +7454,9 @@ class SafetyStockCalculator {
         this.downloadBlob(blob, `SafetyStock_${safeSku}${this.ezDays}d_${dateStr}.csv`);
     }
 
-    confirmAndRunExport(exportFn) {
+    confirmAndRunExport(exportFn, options = {}) {
+        const firstAllocNote = document.getElementById('ezExportNoticeFirstAlloc');
+        if (firstAllocNote) firstAllocNote.style.display = options.showFirstAlloc ? '' : 'none';
         const modal = document.getElementById('ezExportNoticeModal');
         if (modal) {
             this._pendingExportAction = exportFn;
@@ -7040,6 +7477,29 @@ class SafetyStockCalculator {
         }
         const text = rfRows.map(r => `${this.ezSku || ''}\t${r.code}\t${r.safetyStock}`).join('\n');
         const onSuccess = () => this.ezShowToast(`📋 已複製 ${rfRows.length} 間 RF 店舖（SKU / Site Code / Safety Qty）`);
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(text).then(onSuccess).catch(() => this.ezFallbackCopy(text, onSuccess));
+        } else {
+            this.ezFallbackCopy(text, onSuccess);
+        }
+    }
+
+    advCopyFirstAllocColumns() {
+        if (!this.firstAllocEnabled) {
+            alert('請先開啟「首次派貨模式」再複製首次派貨剪貼欄。');
+            return;
+        }
+        if (this.results.length === 0) this.calculate({ silent: true });
+        const rows = this.results
+            .map(r => ({ code: r.code, fa: this.calcFirstAllocQty(r.safetyStock) }))
+            .filter(r => r.fa > 0)
+            .sort((a, b) => a.code.localeCompare(b.code));
+        if (rows.length === 0) {
+            alert('目前未有首次派貨數量大於 0 的店舖，請先選擇店舖並計算。');
+            return;
+        }
+        const text = rows.map(r => `${this.ezSku || ''}\t${r.code}\t${r.fa}`).join('\n');
+        const onSuccess = () => this.ezShowToast(`📋 已複製 ${rows.length} 間店舖首次派貨（SKU / Site Code / 首次派貨 Qty，${this.firstAllocPct}%）；Buyer 需自行開 STO / PO`);
         if (navigator.clipboard && navigator.clipboard.writeText) {
             navigator.clipboard.writeText(text).then(onSuccess).catch(() => this.ezFallbackCopy(text, onSuccess));
         } else {
@@ -7070,13 +7530,39 @@ class SafetyStockCalculator {
         }
     }
 
+    qrCopyFirstAllocColumns() {
+        if (!this.firstAllocEnabled) {
+            alert('請先開啟「首次派貨模式」再複製首次派貨剪貼欄。');
+            return;
+        }
+        const mode = this.calculationMode;
+        const checkedRows = Array.from(document.querySelectorAll('#qrTableBody .qr-chk:checked'))
+            .filter(chk => !chk.closest('tr')?.classList.contains('qr-row-hidden'));
+        const rows = checkedRows.map(chk => {
+            const store = this.stores[parseInt(chk.dataset.idx, 10)];
+            const ss = this.getStoreSafetyStock(store, mode);
+            return { site: store.Site, fa: this.calcFirstAllocQty(ss) };
+        }).filter(r => r.fa > 0).sort((a, b) => a.site.localeCompare(b.site));
+        if (rows.length === 0) {
+            alert('目前未有已勾選且首次派貨數量大於 0 的店舖。');
+            return;
+        }
+        const text = rows.map(r => `${this.ezSku || ''}\t${r.site}\t${r.fa}`).join('\n');
+        const onSuccess = () => this.ezShowToast(`📋 已複製 ${rows.length} 間店舖首次派貨（SKU / Site Code / 首次派貨 Qty，${this.firstAllocPct}%）；Buyer 需自行開 STO / PO`);
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(text).then(onSuccess).catch(() => this.ezFallbackCopy(text, onSuccess));
+        } else {
+            this.ezFallbackCopy(text, onSuccess);
+        }
+    }
+
     ezPromptAndExportExcel() {
         const hasData = this.ezTargetQty > 0 || Object.keys(this.ezManualOverrides).length > 0;
         if (!hasData) {
             alert('請先輸入 Target Qty（月銷售目標）再匯出 Excel。');
             return;
         }
-        this.confirmAndRunExport(() => this.ezExportExcel());
+        this.confirmAndRunExport(() => this.ezExportExcel(), { showFirstAlloc: this.firstAllocEnabled });
     }
 
     ezCloseExportModal() {
@@ -7096,6 +7582,9 @@ class SafetyStockCalculator {
             return;
         }
 
+        const firstAllocEnabled = Boolean(this.firstAllocEnabled);
+        const firstAllocPct = this.firstAllocPct || 150;
+
         const wb = XLSX.utils.book_new();
         const now = new Date();
         const hkTime = new Intl.DateTimeFormat('zh-TW', {
@@ -7104,50 +7593,70 @@ class SafetyStockCalculator {
             hour: '2-digit', minute: '2-digit', second: '2-digit'
         }).format(now);
 
+        const actualTotal = this.ezRows.reduce((s, r) => s + (Number(r.safetyQty) || 0), 0);
+        const firstAllocTotal = firstAllocEnabled
+            ? this.ezRows.reduce((s, r) => s + (Number(r.firstAllocQty) || 0), 0)
+            : 0;
+
         // Sheet 1: 剪貼清單（第 1 列直接係標題，方便直接剪貼 SKU / Site Code / Safety Qty）
-        const mainAoa = [
-            ['SKU', 'Site Code', 'Safety Qty', '店舖名稱', '類別', 'Class', 'RF/ND', '區域', '面積', 'OM', '備註']
-        ];
+        const mainHeader = ['SKU', 'Site Code', 'Safety Qty'];
+        if (firstAllocEnabled) mainHeader.push('首次派貨 Qty');
+        mainHeader.push('店舖名稱', '類別', 'Class', 'RF/ND', '區域', '面積', 'OM', '備註');
+        const mainAoa = [mainHeader];
         this.ezRows.forEach(r => {
-            mainAoa.push([
-                this.ezSku,
-                r.site,
-                r.safetyQty,
-                r.shop,
-                r.typeLabel,
-                r.storeClass,
-                r.status,
-                r.region,
-                r.size,
-                r.om,
-                r.note
-            ]);
+            const row = [this.ezSku, r.site, r.safetyQty];
+            if (firstAllocEnabled) row.push(r.firstAllocQty);
+            row.push(r.shop, r.typeLabel, r.storeClass, r.status, r.region, r.size, r.om, r.note);
+            mainAoa.push(row);
         });
+        if (firstAllocEnabled) {
+            // 首次派貨：新增合計行（首次派貨數量總計）＋ 提示 Buyer 自行開 STO/PO
+            mainAoa.push([]);
+            mainAoa.push([
+                '合計', '', actualTotal, firstAllocTotal,
+                '', '', '', '', '', '', '',
+                '⚠️ 首次派貨數量需由 Buyer 自行開 STO / PO（此工具不會自動下單）'
+            ]);
+        }
 
         const wsMain = XLSX.utils.aoa_to_sheet(mainAoa);
-        wsMain['!cols'] = [
-            { wch: 16 }, // SKU
-            { wch: 11 }, // Site Code
-            { wch: 12 }, // Safety Qty
-            { wch: 16 }, // 店舖名稱
-            { wch: 11 }, // 類別
-            { wch: 8 },  // Class
-            { wch: 9 },  // RF/ND
-            { wch: 7 },  // 區域
-            { wch: 7 },  // 面積
-            { wch: 10 }, // OM
-            { wch: 18 }  // 備註
-        ];
+        wsMain['!cols'] = firstAllocEnabled
+            ? [
+                { wch: 16 }, // SKU
+                { wch: 11 }, // Site Code
+                { wch: 12 }, // Safety Qty
+                { wch: 14 }, // 首次派貨 Qty
+                { wch: 16 }, // 店舖名稱
+                { wch: 11 }, // 類別
+                { wch: 8 },  // Class
+                { wch: 9 },  // RF/ND
+                { wch: 7 },  // 區域
+                { wch: 7 },  // 面積
+                { wch: 10 }, // OM
+                { wch: 42 }  // 備註
+            ]
+            : [
+                { wch: 16 }, // SKU
+                { wch: 11 }, // Site Code
+                { wch: 12 }, // Safety Qty
+                { wch: 16 }, // 店舖名稱
+                { wch: 11 }, // 類別
+                { wch: 8 },  // Class
+                { wch: 9 },  // RF/ND
+                { wch: 7 },  // 區域
+                { wch: 7 },  // 面積
+                { wch: 10 }, // OM
+                { wch: 18 }  // 備註
+            ];
         XLSX.utils.book_append_sheet(wb, wsMain, 'Safety Stock 剪貼清單');
 
         // Sheet 2: 計算摘要
         const rfCount = this.ezRows.filter(r => r.status === 'RF').length;
         const ndCount = this.ezRows.length - rfCount;
-        const actualTotal = this.ezRows.reduce((s, r) => s + r.safetyQty, 0);
         const targetTotal = Math.round((this.ezTargetQty / 30) * this.ezDays);
         const scenario = this.ezGetScenarioMeta(this.ezDays);
 
-        const summaryAoa = [
+        const summaryRows = [
             ['New SKU Safety Stock 計算摘要'],
             ['⚠️ 重要提示：此工具僅協助計算，並非直接申請！Buyer 更改 Safety Stock 必須於 X:/to RP team 填寫並提交申請表。'],
             [],
@@ -7158,14 +7667,23 @@ class SafetyStockCalculator {
             ['選用情景', scenario.label],
             ['配貨偏重設定', this.ezGetBiasSummaryText()],
             ['目標總 Safety Qty', targetTotal],
-            ['實際總 Safety Qty', actualTotal],
+            ['實際總 Safety Qty', actualTotal]
+        ];
+        if (firstAllocEnabled) {
+            summaryRows.push(
+                ['首次派貨模式', `開啟（Safety Qty × ${firstAllocPct}%，逐店四捨五入）`],
+                ['首次派貨總數量（實際）', firstAllocTotal],
+                ['首次派貨提示', '⚠️ Buyer 需自行開 STO / PO（此工具僅協助計算，不會自動下單或提交申請）']
+            );
+        }
+        summaryRows.push(
             ['派貨店舖數 (RF)', rfCount],
             ['不派店舖數 (ND)', ndCount],
             ['總店舖數', this.ezRows.length],
             ['生成時間 (HK)', hkTime]
-        ];
-        const wsSummary = XLSX.utils.aoa_to_sheet(summaryAoa);
-        wsSummary['!cols'] = [{ wch: 24 }, { wch: 42 }];
+        );
+        const wsSummary = XLSX.utils.aoa_to_sheet(summaryRows);
+        wsSummary['!cols'] = [{ wch: 24 }, { wch: firstAllocEnabled ? 52 : 42 }];
         XLSX.utils.book_append_sheet(wb, wsSummary, '計算摘要');
 
         // Sheet 3: OM 彙總
@@ -7186,6 +7704,36 @@ class SafetyStockCalculator {
         const wsOm = XLSX.utils.aoa_to_sheet(omAoa);
         wsOm['!cols'] = [{ wch: 16 }, { wch: 14 }, { wch: 14 }, { wch: 16 }, { wch: 10 }];
         XLSX.utils.book_append_sheet(wb, wsOm, 'OM彙總');
+
+        // Sheet 4（僅首次派貨模式開啟時）：首次派貨清單，方便 Buyer 自行開 STO / PO
+        if (firstAllocEnabled) {
+            const faHeader = ['SKU', 'Site Code', '首次派貨 Qty', 'Safety Qty', '比例', '店舖名稱', '區域', 'OM', '備註'];
+            const faAoa = [faHeader];
+            this.ezRows.filter(r => r.firstAllocQty > 0).forEach(r => {
+                faAoa.push([
+                    this.ezSku, r.site, r.firstAllocQty, r.safetyQty, `${firstAllocPct}%`,
+                    r.shop, r.region, r.om, 'Buyer 自行開 STO / PO'
+                ]);
+            });
+            faAoa.push([]);
+            faAoa.push([
+                '合計', '', firstAllocTotal, actualTotal, '',
+                '', '', '', '⚠️ 首次派貨僅供計算參考，需由 Buyer 自行開 STO / PO'
+            ]);
+            const wsFirstAlloc = XLSX.utils.aoa_to_sheet(faAoa);
+            wsFirstAlloc['!cols'] = [
+                { wch: 16 }, // SKU
+                { wch: 11 }, // Site Code
+                { wch: 14 }, // 首次派貨 Qty
+                { wch: 10 }, // Safety Qty
+                { wch: 7 },  // 比例
+                { wch: 16 }, // 店舖名稱
+                { wch: 7 },  // 區域
+                { wch: 10 }, // OM
+                { wch: 42 }  // 備註
+            ];
+            XLSX.utils.book_append_sheet(wb, wsFirstAlloc, '首次派貨 (需自行開STO-PO)');
+        }
 
         const safeSku = this.ezSku ? `${this.ezSku.replace(/[^a-zA-Z0-9_-]/g, '')}_` : '';
         const dateStr = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}`;
