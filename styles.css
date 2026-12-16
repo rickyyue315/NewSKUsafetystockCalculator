@@ -3983,6 +3983,37 @@ td.total-highlight {
 .ez-kpi-rf .ez-kpi-val { color: #1d4ed8; }
 .ez-kpi-nd .ez-kpi-val { color: #b91c1c; }
 
+.ez-kpi-one {
+    background: #f8fafc;
+    border-color: var(--color-border-light);
+    border-style: dashed;
+}
+.ez-kpi-one .ez-kpi-val { color: #64748b; }
+.ez-kpi-one.is-warning {
+    background: #fff7ed;
+    border-color: #fb923c;
+}
+.ez-kpi-one.is-warning .ez-kpi-val { color: #c2410c; }
+.ez-kpi-tag-one {
+    background: #e2e8f0;
+    color: #475569;
+    margin-left: 0;
+}
+.ez-kpi-one.is-warning .ez-kpi-tag-one {
+    background: #fed7aa;
+    color: #9a3412;
+}
+.ez-oneqty-warn {
+    margin: 0 0 12px;
+    padding: 9px 14px;
+    border-radius: 10px;
+    background: #fff7ed;
+    border: 1px solid #fdba74;
+    color: #9a3412;
+    font-size: 0.86rem;
+    line-height: 1.55;
+}
+
 .ez-export-actions {
     display: flex;
     flex-wrap: wrap;

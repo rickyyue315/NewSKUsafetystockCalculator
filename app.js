@@ -7236,6 +7236,7 @@ class SafetyStockCalculator {
         const rfCount = rows.filter(r => r.status === 'RF').length;
         const ndCount = rows.length - rfCount;
         const actualTotal = rows.reduce((sum, r) => sum + r.safetyQty, 0);
+        const oneQtyCount = rows.filter(r => r.safetyQty === 1).length;
         const firstAllocTotal = rows.reduce((sum, r) => sum + r.firstAllocQty, 0);
         const firstAllocStoreCount = rows.filter(r => r.firstAllocQty > 0).length;
 
@@ -7253,6 +7254,14 @@ class SafetyStockCalculator {
         setEl('ezCountAll', String(rows.length));
         setEl('ezCountRf', String(rfCount));
         setEl('ezCountNd', String(ndCount));
+
+        // Safety = 1 件店舖統計（不建議設定 1 件的 Safety）
+        setEl('ezKpiOne', String(oneQtyCount));
+        const oneCard = document.getElementById('ezKpiOneCard');
+        if (oneCard) oneCard.classList.toggle('is-warning', oneQtyCount > 0);
+        const oneWarn = document.getElementById('ezOneQtyWarn');
+        if (oneWarn) oneWarn.style.display = oneQtyCount > 0 ? '' : 'none';
+        setEl('ezOneQtyWarnCount', String(oneQtyCount));
 
         // 首次派貨：只有開啟時才顯示實際數字（KPI、摘要、表格欄位）
         const firstAllocEnabled = Boolean(this.firstAllocEnabled);

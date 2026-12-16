@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>新產品安全（補貨）庫存計算器 — 用戶圖文使用說明書 (v2.3.0)</title>
+<title>新產品安全（補貨）庫存計算器 — 用戶圖文使用說明書 (v2.3.1)</title>
 <style>
 *{margin:0;padding:0;box-sizing:border-box}
 :root{--primary:#0f172a;--primary-m:#1e293b;--ink:#0f172a;--muted:#475569;--bg:#f1f5f9;--card:#fff;--line:#e2e8f0;--green:#047857;--blue:#1d4ed8;--amber:#d97706;--red:#b91c1c}
@@ -76,7 +76,7 @@ footer{text-align:center;color:#64748b;font-size:12.5px;margin-top:36px;border-t
 <div class="cover">
     <h1>🧮 新產品安全（補貨）庫存計算器<br>用戶圖文使用說明書</h1>
     <p>New SKU Safety (Replenishment) Stock Calculator</p>
-    <span class="sub">輸入 Target Qty → 選擇日數情景 → 設定不派店舖／配貨偏重 → 選填首次派貨模式 → 一鍵複製 / 匯出 Excel &nbsp;|&nbsp; v2.3.0（2026.12）</span>
+    <span class="sub">輸入 Target Qty → 選擇日數情景 → 設定不派店舖／配貨偏重 → 選填首次派貨模式 → 一鍵複製 / 匯出 Excel &nbsp;|&nbsp; v2.3.1（2026.12）</span>
 </div>
 
 <div class="warn">
@@ -408,7 +408,11 @@ footer{text-align:center;color:#64748b;font-size:12.5px;margin-top:36px;border-t
                 <img src="docs/manual/step4-result-rf.png" alt="步驟 4：KPI 總覽、匯出按鈕與 RF 清單截圖">
             </div>
         </div>
-        <p class="figcap">圖 4a：表格內「Safety Qty ✎」欄位可直接輸入數值微調，修改後即時更新總數及 RF / ND 狀態</p>
+        <p class="figcap">圖 4a：表格內「Safety Qty ✎」欄位可直接輸入數值微調，修改後即時更新總數、RF / ND 狀態及「Safety = 1 店舖」統計</p>
+
+        <div class="warn">
+            ⚠️ <strong>「Safety = 1 店舖」提示：</strong>KPI 卡會統計 Safety Qty 只有 <strong>1 件</strong> 的店舖數目。系統<strong>不建議設定 1 件的 Safety</strong>；如數目大於 0，KPI 卡會轉為橙色，並在下方顯示提示，請重新檢視相關店舖的 Safety Qty。
+        </div>
 
         <div class="shot">
             <div class="shot-bar">
@@ -524,7 +528,7 @@ footer{text-align:center;color:#64748b;font-size:12.5px;margin-top:36px;border-t
 </div>
 
 <footer>
-    New SKU Safety (Replenishment) Stock Calculator · 用戶版圖文說明書（v2.3.0 · 2026.12）— SCT · RP Team<br>
+    New SKU Safety (Replenishment) Stock Calculator · 用戶版圖文說明書（v2.3.1 · 2026.12）— SCT · RP Team<br>
     建議使用 Chrome / Edge 瀏覽器開啟 · 右上角 🎨 切換配色不影響任何計算數值
 </footer>
 
