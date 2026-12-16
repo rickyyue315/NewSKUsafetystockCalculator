@@ -94,6 +94,7 @@ class SafetyStockCalculator {
         this.ezDays = 7;
         this.ezExcludedSites = new Set();
         this.ezBias = {
+            region: new Set(),
             class: new Set(),
             type: new Set(),
             size: new Set(),
@@ -5985,6 +5986,7 @@ class SafetyStockCalculator {
                 days: this.ezDays,
                 excluded: Array.from(this.ezExcludedSites),
                 bias: {
+                    region: Array.from(this.ezBias.region),
                     class: Array.from(this.ezBias.class),
                     type: Array.from(this.ezBias.type),
                     size: Array.from(this.ezBias.size),
@@ -6009,6 +6011,7 @@ class SafetyStockCalculator {
                 this.ezExcludedSites = new Set(data.excluded.filter(site => validSites.has(site)));
             }
             if (data.bias && typeof data.bias === 'object') {
+                if (Array.isArray(data.bias.region)) this.ezBias.region = new Set(data.bias.region.filter(v => ['HK', 'MO'].includes(v)));
                 if (Array.isArray(data.bias.class)) this.ezBias.class = new Set(data.bias.class.filter(v => ['A', 'B', 'C', 'D'].includes(v)));
                 if (Array.isArray(data.bias.type)) this.ezBias.type = new Set(data.bias.type.filter(v => ['T', 'M', 'L'].includes(v)));
                 if (Array.isArray(data.bias.size)) this.ezBias.size = new Set(data.bias.size.filter(v => ['XL', 'L', 'M', 'S', 'XS'].includes(v)));
@@ -6253,6 +6256,7 @@ class SafetyStockCalculator {
 
         // 選填：配貨偏重設定（預設放首位）
         document.getElementById('ezBiasDefaultBtn')?.addEventListener('click', () => {
+            this.ezBias.region.clear();
             this.ezBias.class.clear();
             this.ezBias.type.clear();
             this.ezBias.size.clear();
@@ -6596,12 +6600,16 @@ class SafetyStockCalculator {
     }
 
     ezHasAnyBias() {
-        return this.ezBias.class.size > 0 || this.ezBias.type.size > 0 || this.ezBias.size.size > 0;
+        return this.ezBias.region.size > 0 || this.ezBias.class.size > 0 || this.ezBias.type.size > 0 || this.ezBias.size.size > 0;
     }
 
     ezGetBiasSummaryText() {
         if (!this.ezHasAnyBias()) return '預設標準（均衡配貨）';
         const parts = [];
+        if (this.ezBias.region.size > 0) {
+            const regionMap = { HK: '香港(HK)', MO: '澳門(MO)' };
+            parts.push(`區域：${Array.from(this.ezBias.region).map(r => regionMap[r] || r).join('/')}`);
+        }
         if (this.ezBias.class.size > 0) parts.push(`舖類：${Array.from(this.ezBias.class).join('/')}`);
         if (this.ezBias.type.size > 0) {
             const typeMap = { T: '遊客(T)', M: '混合(M)', L: '本地(L)' };
@@ -6645,6 +6653,7 @@ class SafetyStockCalculator {
         const result = {};
         regions.forEach(region => {
             result[region] = {};
+            const regionMul = this.ezBias.region.has(region) ? boost : 1;
             categories.forEach(cat => {
                 result[region][cat] = {};
                 const classMul = this.ezBias.class.has(cat) ? boost : 1;
@@ -6654,7 +6663,7 @@ class SafetyStockCalculator {
                     sizes.forEach(size => {
                         const sizeMul = this.ezBias.size.has(size) ? boost : 1;
                         const baseVal = baseMatrix?.[region]?.[cat]?.[type]?.[size] ?? 0;
-                        result[region][cat][type][size] = baseVal * classMul * typeMul * sizeMul;
+                        result[region][cat][type][size] = baseVal * classMul * typeMul * sizeMul * regionMul;
                     });
                 });
             });
@@ -6662,11 +6671,14 @@ class SafetyStockCalculator {
         return result;
     }
 
-    ezUpdateRatioPreview(effectiveMatrix, activeStores) {
+    ezUpdateRatioPreview(effectiveMatrix, activeStores, rows = []) {
+        const titleEl = document.getElementById('ezRatioTitle');
         const classEl = document.getElementById('ezRatioClassText');
         const typeEl = document.getElementById('ezRatioTypeText');
-        if (!classEl && !typeEl) return;
+        const regionEl = document.getElementById('ezRatioRegionText');
+        if (!titleEl && !classEl && !typeEl && !regionEl) return;
 
+        const byRegion = { HK: 0, MO: 0 };
         const byClass = { A: 0, B: 0, C: 0, D: 0 };
         const byType = { T: 0, M: 0, L: 0 };
         let total = 0;
@@ -6675,16 +6687,45 @@ class SafetyStockCalculator {
             const t = store.Type || 'M';
             const w = effectiveMatrix?.[store.Regional]?.[store.Class]?.[t]?.[store.Size] ?? 0;
             total += w;
+            if (byRegion[store.Regional] !== undefined) byRegion[store.Regional] += w;
             if (byClass[store.Class] !== undefined) byClass[store.Class] += w;
             if (byType[t] !== undefined) byType[t] += w;
         });
 
+        // 實時件數統計：按實際配貨結果（含手動修改）加總，與「實際總 Safety」KPI 一致
+        const qtyRegion = { HK: 0, MO: 0 };
+        const qtyClass = { A: 0, B: 0, C: 0, D: 0 };
+        const qtyType = { T: 0, M: 0, L: 0 };
+        let totalQty = 0;
+        if (Array.isArray(rows)) {
+            rows.forEach(r => {
+                const q = Number(r.safetyQty) || 0;
+                if (!q) return;
+                totalQty += q;
+                if (qtyRegion[r.region] !== undefined) qtyRegion[r.region] += q;
+                if (qtyClass[r.storeClass] !== undefined) qtyClass[r.storeClass] += q;
+                if (qtyType[r.type] !== undefined) qtyType[r.type] += q;
+            });
+        }
+        const showQty = totalQty > 0;
         const pct = (v) => total > 0 ? `${(v / total * 100).toFixed(1)}%` : '0%';
+        const cell = (label, share, qty) => showQty
+            ? `${label} ${pct(share)}（${qty.toLocaleString()} 件）`
+            : `${label} ${pct(share)}`;
+
+        if (titleEl) {
+            titleEl.textContent = showQty
+                ? `📊 目前理論佔比（合共 ${totalQty.toLocaleString()} 件）：`
+                : '📊 目前理論佔比：';
+        }
         if (classEl) {
-            classEl.textContent = `舖類：A ${pct(byClass.A)} · B ${pct(byClass.B)} · C ${pct(byClass.C)} · D ${pct(byClass.D)}`;
+            classEl.textContent = `舖類：${cell('A', byClass.A, qtyClass.A)} · ${cell('B', byClass.B, qtyClass.B)} · ${cell('C', byClass.C, qtyClass.C)} · ${cell('D', byClass.D, qtyClass.D)}`;
         }
         if (typeEl) {
-            typeEl.textContent = `客源：遊客 T ${pct(byType.T)} · 混合 M ${pct(byType.M)} · 本地 L ${pct(byType.L)}`;
+            typeEl.textContent = `客源：${cell('遊客 T', byType.T, qtyType.T)} · ${cell('混合 M', byType.M, qtyType.M)} · ${cell('本地 L', byType.L, qtyType.L)}`;
+        }
+        if (regionEl) {
+            regionEl.textContent = `區域：${cell('香港 HK', byRegion.HK, qtyRegion.HK)} · ${cell('澳門 MO', byRegion.MO, qtyRegion.MO)}`;
         }
     }
 
@@ -6715,6 +6756,7 @@ class SafetyStockCalculator {
         this.ezTargetQty = 0;
         this.ezDays = 7;
         this.ezExcludedSites.clear();
+        this.ezBias.region.clear();
         this.ezBias.class.clear();
         this.ezBias.type.clear();
         this.ezBias.size.clear();
@@ -6760,7 +6802,6 @@ class SafetyStockCalculator {
             ? this.safetyStockMatrix
             : SAFETY_STOCK_MATRIX;
         const effectiveMatrix = this.ezBuildBiasedMatrix(baseMatrix);
-        this.ezUpdateRatioPreview(effectiveMatrix, activeStores);
         const scaledMatrix = targetTotal > 0
             ? this.ezScaleMatrixForStores(effectiveMatrix, targetTotal, activeStores)
             : {};
@@ -6810,6 +6851,9 @@ class SafetyStockCalculator {
         const rfCount = rows.filter(r => r.status === 'RF').length;
         const ndCount = rows.length - rfCount;
         const actualTotal = rows.reduce((sum, r) => sum + r.safetyQty, 0);
+
+        // 佔比＋實時件數預覽（需在 rows 計算後更新）
+        this.ezUpdateRatioPreview(effectiveMatrix, activeStores, rows);
 
         const setEl = (id, text) => {
             const el = document.getElementById(id);

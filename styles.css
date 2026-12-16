@@ -4607,6 +4607,10 @@ td.total-highlight {
     color: var(--color-border-medium);
 }
 
+.ez-ratio-region {
+    flex-basis: 100%;
+}
+
 /* 進階設定與快速報表：SKU 同步欄、搜尋框與內聯 Safety Stock 輸入 */
 .adv-sku-wrap {
     display: inline-flex;

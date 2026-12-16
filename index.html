@@ -246,7 +246,7 @@
                         <span class="ez-step-badge ez-step-badge-opt">⚖</span>
                         <div class="ez-bias-header-text">
                             <h2 class="ez-step-title">配貨偏重設定 <span class="ez-optional-tag">選填｜可多選疊加</span></h2>
-                            <p class="ez-step-desc">預設按標準比例分配；如需將更多配額集中予特定舖類、客源或面積（例如偏重 A 級及遊客區），點選下方項目即可即時調整</p>
+                            <p class="ez-step-desc">預設按標準比例分配；如需將更多配額集中予特定區域、舖類、客源或面積（例如偏重澳門、或 A 級及遊客區），點選下方項目即可即時調整</p>
                         </div>
                         <div class="ez-bias-strength" role="group" aria-label="偏重幅度">
                             <span class="ez-quick-label">偏重幅度：</span>
@@ -261,6 +261,13 @@
                             <span class="ez-bias-label">預設模式：</span>
                             <button type="button" class="ez-bias-btn ez-bias-default active" id="ezBiasDefaultBtn">⭐ 預設標準（均衡配貨）</button>
                             <span class="ez-bias-status" id="ezBiasStatusText">目前使用標準比例（無額外偏重）</span>
+                        </div>
+
+                        <!-- 按區域偏重 -->
+                        <div class="ez-bias-row">
+                            <span class="ez-bias-label">按區域偏重：</span>
+                            <button type="button" class="ez-bias-btn" data-bias-dim="region" data-bias-val="HK">🇭🇰 偏重香港 (HK)</button>
+                            <button type="button" class="ez-bias-btn" data-bias-dim="region" data-bias-val="MO">🇲🇴 偏重澳門 (MO)</button>
                         </div>
 
                         <!-- 按舖類偏重 -->
@@ -293,10 +300,11 @@
 
                     <!-- 即時配貨佔比預覽條 -->
                     <div class="ez-ratio-preview" id="ezRatioPreview">
-                        <span class="ez-ratio-title">📊 目前理論佔比：</span>
+                        <span class="ez-ratio-title" id="ezRatioTitle">📊 目前理論佔比：</span>
                         <span id="ezRatioClassText">A — · B — · C — · D —</span>
                         <span class="ez-ratio-sep">|</span>
                         <span id="ezRatioTypeText">遊客 T — · 混合 M — · 本地 L —</span>
+                        <span id="ezRatioRegionText" class="ez-ratio-region">區域：香港 HK — · 澳門 MO —</span>
                     </div>
                 </section>
 
