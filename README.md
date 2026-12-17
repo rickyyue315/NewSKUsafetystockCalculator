@@ -1,6 +1,6 @@
 # Safety Stock 計算器 🏪📊
 
-一個純前端（無後端）的 Safety Stock 計算工具。以 `config.js` 為單一真實來源（店鋪清單、對照表與權重），在瀏覽器中執行所有計算、匯入/匯出與設定存取（localStorage）。
+一個純前端（無後端）的 Safety Stock 計算工具。店鋪名單以同目錄的 `stores-template.csv` 為單一真實來源（頁面載入時自動讀取；`config.js` 內置清單僅作後備），對照表與權重由 `config.js` 提供，在瀏覽器中執行所有計算、匯入/匯出與設定存取（localStorage）。
 
 **重點更新**：本 README 已同步 `app.js` / `config.js` 的目前命名與邏輯（例如：`STORES_CONFIG`、`SAFETY_STOCK_MATRIX`、`WEIGHT_CONFIG`、`generateMatrixWithWeights()` 等）。
 
@@ -16,6 +16,7 @@
 - 個別店鋪編輯：支援對單一店鋪的 Safety Stock 值進行獨立編輯
 - OM 管理：支援按營運經理（OM）分組查看和管理店鋪
 - 權重計算：支援基於多維度權重的 Safety Stock 計算
+- 多 SKU 暫存清單（簡易模式）：介面與單 SKU 相同，可把多個 SKU（連同各自的 Target Qty、日數、不派店舖、配貨偏重及手動改值）暫存於本機，並一次過匯出多 SKU Excel（剪貼清單、SKU 摘要、OM彙總、首次派貨）
 
 ## 快速開始（開發 / 本地測試）
 
@@ -38,13 +39,15 @@ npx http-server
 - `styles.css` — 樣式
 - `app.js` — 應用程式邏輯（`SafetyStockCalculator` 類別、事件綁定、DOM 操作、匯出/匯入處理）
 - `config.js` — 主要業務資料與參數（`STORES_CONFIG`, `SAFETY_STOCK_MATRIX`, `WEIGHT_CONFIG`, `WEIGHT_TEMPLATES`, 主題定義）
-- `stores-template.csv` — 店鋪 CSV 模板（供批量匯入）
+- `stores-template.csv` — 店鋪名單主檔：**只需維護這個檔案**（與 index.html 同目錄）。以網址（GitHub Pages／本機伺服器）開啟時 `index.html` 載入會自動 fetch 讀取；以 `file://` 雙擊開啟時改讀 `stores-template.js`（見下）。經管理區上載 CSV 亦可即時覆蓋。
+- `stores-template.js` — 由 `stores-template.csv` 自動生成的同一份名單（`<script>` 方式載入，供 `file://` 開啟時使用）。更新 CSV 後執行 `sync-stores.bat`（或 `node tools/build-stores-bridge.js`）重新生成。
+- `sync-stores.bat` / `tools/build-stores-bridge.js` — CSV → `stores-template.js` 同步工具（需要 Node.js）。
 
-如需擴充或修改業務資料，請優先編輯 `config.js`。
+店鋪名單異動：直接更新 `stores-template.csv` 即可（無須改 `config.js`）。以 GitHub Pages 等網址開啟：重新發佈後即時生效；以 `file://` 雙擊 `index.html`（共用資料夾常見用法）：更新 CSV 後執行 `sync-stores.bat` 生成 `stores-template.js`，重新開啟頁面即生效。`config.js` 內置的 95 間清單僅在 CSV 與 `stores-template.js` 都無法讀取時作最後後備，建議同步更新保持一致。對照表、權重等其他業務資料仍改 `config.js`。
 
 ## 核心資料結構
 
-- 店鋪物件：`{ Site, Shop, Regional, Class, Size, OM, Type }`（來源：`STORES_CONFIG.stores`）
+- 店鋪物件：`{ Site, Shop, Regional, Class, Class2, Size, OM, Type, SpecialAttention }`（來源：`stores-template.csv`，啟動時自動載入至 `STORES_CONFIG.stores`）
 - Safety Stock 查表：`SAFETY_STOCK_MATRIX[region][class][type][size]`
 - 個別店鋪覆寫：`customStoreStock`（key = `Site`）
 
@@ -81,7 +84,7 @@ npx http-server
 ## 匯入 / 匯出
 
 - 匯入配置：使用 UI 的匯入按鈕（`#importFile`）上傳 JSON 設定
-- 店鋪批量匯入：使用 `stores-template.csv` 作為模板
+- 店鋪批量匯入：直接更新 `stores-template.csv`（頁面載入時自動讀取）；或在管理區上載 CSV 即時覆蓋
 - 匯出：按 `匯出` 按鈕導出目前結果為 CSV 或 Excel
 
 ## 權重計算功能
@@ -103,7 +106,7 @@ npx http-server
 
 - **莎莎粉**：品牌主題（預設）
 - **企業標準**：專業藍綠色系
-- **深色模式**：護眼深色主題
+- **深色模式**：深海藍護眼配色（Arco 色階，由主題色 #2563EB 推導）
 - **暖色調**：溫暖橙紅配色
 - **高對比度**：無障礙設計
 - **優雅紫**：紫色系主題

@@ -44,6 +44,8 @@ Thumbs.db
 *.xlsx
 *.xls
 *.csv
+# 例外：店鋪名單主檔需隨網站一併發佈（index.html 載入時自動讀取）
+!stores-template.csv
 node_modules/
 .next/
 out/

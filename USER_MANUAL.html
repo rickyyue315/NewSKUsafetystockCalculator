@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>新產品安全（補貨）庫存計算器 — 用戶圖文使用說明書 (v2.3.2)</title>
+<title>新產品安全（補貨）庫存計算器 — 用戶圖文使用說明書 (v2.4.0)</title>
 <style>
 *{margin:0;padding:0;box-sizing:border-box}
 :root{--primary:#0f172a;--primary-m:#1e293b;--ink:#0f172a;--muted:#475569;--bg:#f1f5f9;--card:#fff;--line:#e2e8f0;--green:#047857;--blue:#1d4ed8;--amber:#d97706;--red:#b91c1c}
@@ -56,9 +56,30 @@ table.demo tr:nth-child(even) td{background:#f8fafc}
 .badge-rf{display:inline-block;padding:2px 10px;border-radius:999px;background:#d1fae5;color:#065f46;border:1px solid #6ee7b7;font-weight:800;font-size:12px}
 .badge-nd{display:inline-block;padding:2px 10px;border-radius:999px;background:#fee2e2;color:#991b1b;border:1px solid #fca5a5;font-weight:800;font-size:12px}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:12px 0}
+.formula-box{background:#f8fafc;border:1.5px solid #cbd5e1;border-radius:14px;padding:18px 16px;margin:14px 0}
+.formula-title{font-size:14px;font-weight:700;color:var(--primary);margin-bottom:12px;text-align:center}
+.formula-eq{display:flex;align-items:stretch;justify-content:center;flex-wrap:wrap;gap:8px}
+.f-chip{border-radius:10px;padding:10px 12px;text-align:center;min-width:108px;border:1.5px solid #cbd5e1;display:flex;flex-direction:column;justify-content:center}
+.f-chip .en{font-size:12.5px;font-weight:800;line-height:1.25}
+.f-chip .zh{font-size:12.5px;margin-top:3px;font-weight:600}
+.f-safety{background:#dbeafe;border-color:#60a5fa;color:#1e3a8a}
+.f-forecast{background:#dcfce7;border-color:#4ade80;color:#14532d}
+.f-coverage{background:#ede9fe;border-color:#a78bfa;color:#4c1d95}
+.f-soh{background:#ffedd5;border-color:#fb923c;color:#7c2d12}
+.f-po{background:#e0e7ff;border-color:#818cf8;color:#312e81}
+.f-order{background:#fef08a;border-color:#eab308;color:#713f12;box-shadow:0 2px 8px rgba(234,179,8,.25)}
+.f-op{display:flex;align-items:center;justify-content:center;font-size:20px;font-weight:800;color:#334155;padding:0 2px}
+.f-paren{display:flex;align-items:center;justify-content:center;font-size:24px;font-weight:700;color:#64748b}
+.f-divider{width:3px;background:#0f172a;border-radius:2px;margin:0 4px}
+.formula-sub{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:14px}
+.formula-note{background:#fff;border:1.5px solid var(--line);border-radius:10px;padding:12px 14px;font-size:13.5px}
+.formula-note strong{color:var(--primary)}
+.formula-note .hl{color:var(--red);font-weight:800}
+.num-pill{display:inline-block;padding:2px 8px;border-radius:6px;font-weight:800;font-family:Consolas,monospace}
+.num-order{background:#fef08a;color:#713f12;border:1px solid #eab308}
 h3.sec{font-size:16.5px;color:var(--primary);margin:18px 0 8px;border-left:5px solid var(--primary);padding-left:10px}
 footer{text-align:center;color:#64748b;font-size:12.5px;margin-top:36px;border-top:1.5px solid var(--line);padding-top:16px}
-@media(max-width:740px){.grid2{grid-template-columns:1fr}.toc ol{columns:1}.cover h1{font-size:22px}}
+@media(max-width:740px){.grid2,.formula-sub{grid-template-columns:1fr}.f-divider{display:none}.toc ol{columns:1}.cover h1{font-size:22px}}
 @media print{.no-print{display:none!important}body{background:#fff}.container{max-width:100%;padding:0}.step-card{break-inside:avoid;box-shadow:none}.shot{box-shadow:none}}
 </style>
 </head>
@@ -76,7 +97,7 @@ footer{text-align:center;color:#64748b;font-size:12.5px;margin-top:36px;border-t
 <div class="cover">
     <h1>🧮 新產品安全（補貨）庫存計算器<br>用戶圖文使用說明書</h1>
     <p>New SKU Safety (Replenishment) Stock Calculator</p>
-    <span class="sub">輸入 Target Qty → 選擇日數情景 → 設定不派店舖／配貨偏重 → 選填首次派貨模式 → 一鍵複製 / 匯出 Excel &nbsp;|&nbsp; v2.3.2（2026.12）</span>
+    <span class="sub">輸入 Target Qty → 選擇日數情景 → 設定不派店舖／配貨偏重 → 選填首次派貨模式 → 一鍵複製 / 匯出 Excel &nbsp;|&nbsp; v2.4.0（2026.12）</span>
 </div>
 
 <div class="warn">
@@ -87,12 +108,13 @@ footer{text-align:center;color:#64748b;font-size:12.5px;margin-top:36px;border-t
     <h2>📋 目錄（按步驟操作）</h2>
     <ol>
         <li><a href="#s0">操作總覽：簡易式 4 步流程</a></li>
+        <li><a href="#s-replenish">必讀概念：Safety Stock 如何影響自動補貨？</a></li>
         <li><a href="#s1">步驟 1：輸入 SKU 及 Target Qty（附 GMROI 提示）</a></li>
         <li><a href="#s2">步驟 2：選擇 5 / 7 / 10 / 14 日情景或自訂日數</a></li>
         <li><a href="#s3">步驟 3：設定特定不派店舖（客源／面積／OM／批量貼上）</a></li>
         <li><a href="#s3b">選填功能：配貨偏重設定（偏重 A 級／遊客區／面積）</a></li>
         <li><a href="#s3c">選填功能：首次派貨模式（100%–200%／Buyer 自行開 STO / PO）</a></li>
-        <li><a href="#s4">步驟 4：檢視 RF / ND 結果、一鍵剪貼及匯出 Excel</a></li>
+        <li><a href="#s4">步驟 4：檢視 RF / ND 結果、一鍵剪貼及匯出 Excel（含多 SKU 暫存）</a></li>
         <li><a href="#s5">進階分頁簡介（權重對照表／快速報表）</a></li>
         <li><a href="#s6">常見問題與名詞對照（RF / ND / GMROI）</a></li>
     </ol>
@@ -122,6 +144,117 @@ footer{text-align:center;color:#64748b;font-size:12.5px;margin-top:36px;border-t
             <li><b>預設全線 95 間店舖派貨</b>：用戶只需剔除不需要派貨的店舖，相應配額將自動重新分配予其餘派貨店舖，確保 Target Qty 得以充分運用。</li>
             <li><b>自動標記 <span class="badge-rf">RF</span> 與 <span class="badge-nd">ND</span></b>：獲分配 Safety Qty 之店舖自動標記 <b>RF</b> 並排列於上方；數量為 0 或不派之店舖自動標記 <b>ND</b> 並排列於下方，以提醒進行 ND 設定。</li>
         </ul>
+    </div>
+</div>
+
+<!-- 必讀概念：Safety Stock 與自動補貨 -->
+<div class="step-card" id="s-replenish">
+    <div class="step-head">
+        <div class="step-num">🔁</div>
+        <div>
+            <h2>必讀概念：Safety Stock 設定如何影響自動補貨？</h2>
+            <p>現時系統的自動補貨，會同時根據「Safety Stock」及「Forecast Qty」計算每店補貨數量</p>
+        </div>
+    </div>
+    <div class="step-body">
+        <div class="formula-box">
+            <div class="formula-title">📐 現時自動補貨計算公式（Order Qty）</div>
+            <div class="formula-eq">
+                <div class="f-chip f-safety">
+                    <span class="en">Safety Stock</span>
+                    <span class="zh">安全庫存</span>
+                </div>
+                <div class="f-op">＋</div>
+                <div class="f-paren">(</div>
+                <div class="f-chip f-forecast">
+                    <span class="en">Forecast</span>
+                    <span class="zh">預估數</span>
+                </div>
+                <div class="f-op">×</div>
+                <div class="f-chip f-coverage">
+                    <span class="en">Coverage</span>
+                    <span class="zh">可覆蓋天數</span>
+                </div>
+                <div class="f-paren">)</div>
+                <div class="f-divider" aria-hidden="true"></div>
+                <div class="f-op">−</div>
+                <div class="f-chip f-soh">
+                    <span class="en">Stock on hand</span>
+                    <span class="zh">店舖庫存</span>
+                </div>
+                <div class="f-op">−</div>
+                <div class="f-chip f-po">
+                    <span class="en">Open PO / DN</span>
+                    <span class="zh">已開 PO / DN</span>
+                </div>
+                <div class="f-op">＝</div>
+                <div class="f-chip f-order">
+                    <span class="en">Order Qty</span>
+                    <span class="zh">補貨數量</span>
+                </div>
+            </div>
+
+            <div class="formula-sub">
+                <div class="formula-note">
+                    <strong>📈 預估數（Forecast）計算方法：</strong><br>
+                    每星期日下午 12 時，電腦會開始計算之前 <span class="hl">14 天（即 2 星期）</span> 的每日平均銷售量。
+                </div>
+                <div class="formula-note">
+                    <strong>🚚 可覆蓋天數（Coverage）兩大分類：</strong><br>
+                    • <b>倉貨</b>：送貨前置時間一般為 <span class="hl">3–5 天</span><br>
+                    • <b>行貨</b>：因應個別供應商而定，一般為 <span class="hl">7–14 天</span>
+                </div>
+            </div>
+        </div>
+
+        <h3 class="sec">💡 實例示範（倉貨 vs 行貨）</h3>
+        <table class="demo">
+            <tr>
+                <th style="width:22%">情景例子</th>
+                <th>Safety Stock<br><small>安全庫存</small></th>
+                <th>Forecast<br><small>預估數</small></th>
+                <th>Coverage<br><small>可覆蓋天數</small></th>
+                <th>Stock on hand<br><small>店舖庫存</small></th>
+                <th>Open PO/DN<br><small>已開 PO/DN</small></th>
+                <th>Order Qty<br><small>補貨數量</small></th>
+            </tr>
+            <tr>
+                <td><b>例子 1（倉貨）</b><br><small>店舖庫存連在途貨足夠，不需補貨</small></td>
+                <td>20</td>
+                <td>10</td>
+                <td>3 天</td>
+                <td>20</td>
+                <td>30</td>
+                <td><span class="num-pill num-order">0</span><br><small>20 + (10×3) − 20 − 30</small></td>
+            </tr>
+            <tr>
+                <td><b>例子 2（行貨）</b><br><small>店舖庫存低於安全庫存，觸發補貨</small></td>
+                <td>20</td>
+                <td>10</td>
+                <td>7 天</td>
+                <td>5</td>
+                <td>36</td>
+                <td><span class="num-pill num-order">49</span><br><small>20 + (10×7) − 5 − 36</small></td>
+            </tr>
+        </table>
+
+        <h3 class="sec">🎯 Safety Stock 的設定如何直接影響自動補貨？</h3>
+        <ul class="check">
+            <li><b>1 對 1 直接影響補貨量：</b>公式左半部 <code>Safety Stock + (Forecast × Coverage)</code> 是系統要求的「目標總庫存水位」。在其他條件不變下，Safety Stock 每調高 <b>1 件</b>，自動補貨計算出的 Order Qty 就會多補 <b>1 件</b>（反之亦然）。</li>
+            <li><b>新產品初期最關鍵的補貨依據：</b>新產品剛上架時，過去 14 天尚未累積銷售紀錄，<code>Forecast（預估數）</code> 為 0 或偏低，此時自動補貨幾乎完全依賴 <b>Safety Stock</b> 維持店舖陳列與基本存貨。</li>
+            <li><b>決定店舖是否啟動自動補貨：</b>設定 Safety Stock &gt; 0（標記 <span class="badge-rf">RF</span>）的店舖才會按上述公式參與自動補貨；設為 0（標記 <span class="badge-nd">ND</span>）的店舖則不會自動補貨。</li>
+        </ul>
+
+        <div class="grid2">
+            <div class="warn" style="margin:0">
+                <strong>📈 如果 Safety Stock 設得過高：</strong><br>
+                系統會不斷按較高水位自動推貨入店，容易造成陳列及後倉積壓，佔用資金並拉低庫存周轉率與 <b>GMROI</b>，小型店舖特別容易出現滯銷。
+            </div>
+            <div class="tip" style="margin:0">
+                <strong>📉 如果 Safety Stock 設得過低（例如僅 1 件）：</strong><br>
+                店舖只要有少許銷量或遇上送貨前置期（倉貨 3–5 天／行貨 7–14 天）便會斷貨；一旦斷貨，未來 14 天平均銷量（Forecast）亦會被拉低，形成「缺貨 → 預估數更低 → 補貨更少」的惡性循環。
+            </div>
+        </div>
     </div>
 </div>
 
@@ -411,8 +544,38 @@ footer{text-align:center;color:#64748b;font-size:12.5px;margin-top:36px;border-t
         <p class="figcap">圖 4a：表格內「Safety Qty ✎」欄位可直接輸入數值微調，修改後即時更新總數、RF / ND 狀態及「Safety Qty = 1 件的店舖數量」統計</p>
 
         <div class="warn">
-            ⚠️ <strong>「Safety Qty = 1 件的店舖數量」提示：</strong>KPI 卡會統計 Safety Qty 等於 <strong>1 件</strong> 的店舖數量。系統<strong>不建議設定 1 件的 Safety</strong>；如數量有大於 0，KPI 卡會轉為橙色，並在下方顯示提示，請重新檢視相關店舖的 Safety Qty。
+            ⚠️ <strong>「Safety Qty = 1 件的店舖數量」提示：</strong>KPI 卡會統計 Safety Qty 等於 <strong>1 件</strong> 的店舖數量。系統<strong>不建議設定 1 件的 Safety</strong>；如數量有大於 0，KPI 卡會轉為橙色，並在下方顯示提示，請重新檢視相關店舖的 Safety Qty。KPI 卡及提示可<strong>一鍵點擊快速篩選</strong> Safety Qty = 1 的店舖（詳見下方圖 4c）。
         </div>
+
+        <div class="shot">
+            <div class="shot-bar">
+                <span class="dot" style="background:#f87171"></span>
+                <span class="dot" style="background:#fbbf24"></span>
+                <span class="dot" style="background:#34d399"></span>
+                實機畫面 4c：快速篩選 Safety Qty = 1 的店舖（KPI 卡／警示列按鈕／分頁）
+            </div>
+            <div class="shot-img-wrap">
+                <img src="docs/manual/step4-one-filter.png" alt="步驟 4：只看 Safety Qty = 1 店舖的快速篩選畫面截圖">
+            </div>
+        </div>
+        <p class="figcap">圖 4c：點擊「Safety Qty = 1 件的店舖數量」KPI 卡、警示列的「🔍 只看這 N 間」按鈕或「⚠️ 只看 Safety = 1」分頁，即可只顯示 Safety Qty = 1 的店舖逐間調整</p>
+
+        <h3 class="sec">🔍 快速篩選 Safety Qty = 1 的店舖（方便逐間調整）</h3>
+        <ul>
+            <li><b>三種入口：</b>① 點擊橙色「Safety Qty = 1 件的店舖數量」KPI 卡；② 點擊警示列的「🔍 只看這 N 間」按鈕；③ 點擊表格上方「⚠️ 只看 Safety = 1 (N)」分頁。</li>
+            <li><b>只顯示 Safety = 1 店舖：</b>表格只列出 Safety Qty = 1 的店舖（可按需要再用右方搜尋框按代號／店名／OM 收窄），方便集中逐間調整。</li>
+            <li><b>改完自動移出名單：</b>在表格「Safety Qty ✎」欄直接改成其他數值後，該店舖會即時移出這份名單，KPI、分頁數目及總數同步更新，畫面下方亦會提示剩餘間數；全部改完後會顯示「🎉 目前沒有 Safety Qty = 1 的店舖，全部已調整好！」。</li>
+            <li><b>再點一次取消：</b>再點 KPI 卡（或按鍵盤 Enter／切換回「全部」分頁）即可返回完整名單；右上角「🔄 一鍵重設」亦會自動取消此篩選。</li>
+            <li><b>視覺提示：</b>Safety Qty = 1 的輸入格會以橙色標示（即使在「全部」分頁亦一樣），方便一眼認出需要調整的店舖；如手動把數值改為 1，畫面下方亦會提示「不建議設定 1 件的 Safety」。</li>
+        </ul>
+
+        <h3 class="sec">↕️ 表頭排序（點擊欄位標題即可排序）</h3>
+        <ul>
+            <li><b>可排序欄位：</b>Site Code、Safety Qty、首次派貨 Qty（僅首次派貨模式開啟時顯示）、店舖名稱、類別、Class、RF / ND、區域、面積、OM；表頭右側的「⇅」表示可點擊排序。</li>
+            <li><b>三段式切換：</b>第一次點擊＝升冪（▲，數字由小至大／文字 A→Z）；第二次點擊＝降冪（▼）；第三次點擊＝回復預設順序（<b>RF 先、ND 後，並按 Site Code 排序</b>，方便剪貼）。</li>
+            <li><b>即時生效：</b>排序可與「只看 RF／ND／Safety = 1」分頁、搜尋框及手動修改 Safety Qty 同時使用；手動改完數值後會自動按目前排序重新排列，切換篩選或分頁亦會保留排序。</li>
+            <li><b>不影響輸出：</b>排序只改變畫面顯示次序；「複製 RF 剪貼欄」及 Excel 匯出仍按 SKU／Site Code 順序排列。右上角「🔄 一鍵重設」亦會回復預設排序。</li>
+        </ul>
 
         <div class="shot">
             <div class="shot-bar">
@@ -454,6 +617,32 @@ footer{text-align:center;color:#64748b;font-size:12.5px;margin-top:36px;border-t
         <div class="warn">
             ⚠️ <strong>首次派貨模式提示：</strong>首次派貨數量只供計算參考，Buyer 須自行開立 STO / PO，本工具不會自動下單或提交申請；如只需更改 Safety Stock，可保持此模式關閉。
         </div>
+
+        <h3 class="sec" id="s4-multisku">🗂 多 SKU 暫存清單（一次過計算及匯出多個 SKU）</h3>
+        <div class="shot">
+            <div class="shot-bar">
+                <span class="dot" style="background:#f87171"></span>
+                <span class="dot" style="background:#fbbf24"></span>
+                <span class="dot" style="background:#34d399"></span>
+                實機畫面 4d：多 SKU 暫存清單（每個 SKU 各自儲存不派店舖／配貨偏重／手動改值）
+            </div>
+            <div class="shot-img-wrap">
+                <img src="docs/manual/step4-multi-sku.png" alt="步驟 4：多 SKU 暫存清單面板截圖">
+            </div>
+        </div>
+        <p class="figcap">圖 4d：每個暫存 SKU 一行顯示不派店舖、配貨偏重、手動改值店數、目標／實際總 Safety 及 RF／ND；底部可一次過匯出全部 SKU 的 Excel</p>
+        <ul>
+            <li><b>介面完全一樣：</b>步驟 1–4 與單 SKU 計法完全相同；每個暫存各自記住 <b>SKU、Target Qty、日數、不派店舖、配貨偏重、表格手動改值</b>，載入／修改任何一個都<b>不會影響其他暫存</b>。</li>
+            <li><b>加入暫存：</b>計完一個 SKU 後按「➕ 加入暫存清單（多 SKU）」，表單只清空 SKU、Target Qty 及手動改值（保留日數、不派店舖及偏重方便立即輸入下一個 SKU）；同一 SKU 再添加會覆蓋舊記錄。</li>
+            <li><b>管理清單：</b>面板可「↑↓」調整匯出次序、「載入」把該 SKU 的全部設定還原到上方修改（按鈕即時變成「💾 更新暫存 #N」，「✖ 取消編輯」可放棄修改）、「刪除」或「🧹 清空暫存」。清單自動儲存在本機瀏覽器，重新整理後仍然保留。</li>
+            <li><b>不會漏 SKU：</b>表單上未加入暫存的 SKU，匯出時會自動排最後一併納入，按鈕會標明「暫存 N ＋ 當前 1」。</li>
+            <li><b>一次過匯出 Excel：</b>按「📊 一次過匯出 N 個 SKU 的 Excel」（匯出前沿用合規提示視窗），檔案包含：<br>
+                • <b>《Safety Stock 剪貼清單》</b>：欄位順序與單 SKU 匯出一致，逐 SKU 連續排列（RF 在前、ND 在後）。<br>
+                • <b>《SKU 摘要》</b>：每個 SKU 一行列出 Target Qty、日數、目標／實際總 Safety、不派店舖、配貨偏重設定、手動改值店數、RF／ND、Safety = 1 店舖數及合計列。<br>
+                • <b>《OM彙總》</b>：每個 SKU 一欄 Safety Qty，最右為全部 SKU 合計及佔比。<br>
+                • <b>《首次派貨 (需自行開STO-PO)》</b>：只在首次派貨模式開啟時出現（首次派貨為全頁共用設定，與單 SKU 版相同）。</li>
+            <li><b>複製全部剪貼欄：</b>「📋 複製全部 SKU 剪貼欄」會按暫存次序一次過複製所有 SKU 的 RF 行（<code>SKU | Site Code | Safety Qty</code>）。</li>
+        </ul>
 
         <h3 class="sec">📋 Excel 第 1 頁欄位順序（便於直接剪貼）</h3>
         <table class="demo">
@@ -506,6 +695,7 @@ footer{text-align:center;color:#64748b;font-size:12.5px;margin-top:36px;border-t
             <tr><td>為何未將某店舖設為「不派」，系統仍顯示 <b>ND</b>？</td><td>當 Target Qty 較低（例如 500 件配 5 日 ＝ 總計 83 件分配予 95 間店舖）時，部分低流量小型店舖按比例分配結果為 <b>0 件</b>，系統亦會自動標記 <b>ND</b> 作提示。</td></tr>
             <tr><td>如何手動調整個別店舖之數量？</td><td>直接於步驟 4 預覽表的 <b>Safety Qty ✎</b> 欄位修改數值（修改後以黃框標示），若改為 0 將即時轉為 ND；點擊「↺ 重設手動修改」即可還原。</td></tr>
             <tr><td>重新整理網頁後，已輸入的資料會否遺失？</td><td>簡易模式會自動將上次輸入之 SKU、Target Qty、日數及不派清單儲存在本機瀏覽器中；首次派貨模式的開關及比例亦會一併保留。</td></tr>
+            <tr><td>多 SKU 暫存清單的資料會否保留？</td><td>會。暫存清單自動儲存在本機瀏覽器（與單 SKU 設定分開保存），重新整理後仍然保留；只有按「🧹 清空暫存」或「刪除」才會移除。載入某個暫存只會還原該 SKU 的設定，其他暫存不受影響。</td></tr>
             <tr><td>「首次派貨模式」預設是否開啟？</td><td><b>否</b>，首次使用及一鍵重設後均為關閉（預設比例 150%）。三個分頁共用同一設定：於任何一頁開啟後，其餘兩頁會即時同步；關閉時介面及匯出格式與舊版完全相同。</td></tr>
             <tr><td>首次派貨比例可以自由調校嗎？</td><td>可以。比例範圍為 <b>100%–200%</b>，每 5% 一格；亦可使用 100% / 125% / 150% / 175% / 200% 五個快捷按鈕。首次派貨 Qty ＝ Safety Qty × 所選比例，逐店四捨五入；ND 店舖維持 0 件。</td></tr>
             <tr><td>首次派貨數量可否直接當作正式 STO / PO 開單？</td><td><b>不可直接當作已開單。</b>首次派貨數量只供計算參考，Buyer 須自行開立 STO / PO；本工具不會自動下單或提交申請。凡正式更改 Safety Stock，仍必須於 <b>X:/to RP team</b> 填寫並提交申請表。</td></tr>
@@ -528,7 +718,7 @@ footer{text-align:center;color:#64748b;font-size:12.5px;margin-top:36px;border-t
 </div>
 
 <footer>
-    New SKU Safety (Replenishment) Stock Calculator · 用戶版圖文說明書（v2.3.2 · 2026.12）— SCT · RP Team<br>
+    New SKU Safety (Replenishment) Stock Calculator · 用戶版圖文說明書（v2.4.0 · 2026.12）— SCT · RP Team<br>
     建議使用 Chrome / Edge 瀏覽器開啟 · 右上角 🎨 切換配色不影響任何計算數值
 </footer>
 

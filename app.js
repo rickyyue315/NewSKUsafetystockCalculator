@@ -51,9 +51,302 @@ function storeCodeIconClass(store) {
     return getSaleStoreNote(store && store.Site) ? ' store-code-sale' : '';
 }
 
+// ==================== 店鋪名單 CSV 解析與自動載入 ====================
+// stores-template.csv 與 index.html 放在同一資料夾：頁面載入時自動讀取，
+// 成功即以 CSV 內容取代 config.js 的內置店鋪清單（只需維護 CSV 一個來源）。
+// 讀取失敗（例如以 file:// 雙擊開啟被瀏覽器攔截）時自動退回 config.js 內置清單。
+const STORES_CSV_FILE = 'stores-template.csv';
+
+// 通用 CSV 解析（支援引號、逗號、換行；自動去掉 UTF-8 BOM）
+function parseCsvText(text) {
+    const rows = [];
+    const source = String(text == null ? '' : text).replace(/^\uFEFF/, '');
+    let row = [];
+    let field = '';
+    let inQuotes = false;
+
+    for (let i = 0; i < source.length; i++) {
+        const char = source[i];
+        const next = source[i + 1];
+
+        if (inQuotes) {
+            if (char === '"') {
+                if (next === '"') {
+                    field += '"';
+                    i++;
+                } else {
+                    inQuotes = false;
+                }
+            } else {
+                field += char;
+            }
+        } else {
+            if (char === '"') {
+                inQuotes = true;
+            } else if (char === ',') {
+                row.push(field);
+                field = '';
+            } else if (char === '\n') {
+                row.push(field);
+                rows.push(row);
+                row = [];
+                field = '';
+            } else if (char === '\r') {
+                continue;
+            } else {
+                field += char;
+            }
+        }
+    }
+
+    if (field.length > 0 || row.length > 0) {
+        row.push(field);
+        rows.push(row);
+    }
+
+    return rows.filter(r => r.some(cell => cell.trim() !== ''));
+}
+
+// 店鋪名單 CSV → { stores: [...], errors: [...] }
+// 欄位：Site,Shop,Regional,Class 1,Class 2,Size,OM,Type,需特別關注
+function parseStoresCsvText(text) {
+    const rows = parseCsvText(text);
+    const errors = [];
+    const stores = [];
+
+    if (rows.length === 0) {
+        return { stores, errors: ['CSV 內容為空'] };
+    }
+
+    const headerAliases = {
+        Site: ['site', 'code', 'storecode', '代號', '代碼', '店舖代號', '店鋪代號'],
+        Shop: ['shop', 'name', 'storename', '店舖', '店鋪', '店名', '店舖名稱', '店鋪名稱'],
+        Regional: ['regional', 'region', 'area', 'hk/mo', '區域', '地區'],
+        Class: ['class', 'class 1', 'class1', 'category', '舖類', '舖類別', '類別'],
+        Class2: ['class 2', 'class2', 'sub class', '子類別', '舖類2'],
+        Size: ['size', 'area size', '貨場面積', '面積'],
+        OM: ['om', 'manager', '營運經理', '經理'],
+        Type: ['type', '客源類型', '客源', '店舖類型'],
+        SpecialAttention: ['需特別關注', '特別關注', 'specialattention', 'special attention']
+    };
+
+    const headerRow = rows[0].map(v => v.trim());
+    const headerLower = headerRow.map(v => v.toLowerCase());
+    const columnIndexByField = {};
+
+    headerLower.forEach((cell, idx) => {
+        Object.keys(headerAliases).forEach(field => {
+            if (columnIndexByField[field] !== undefined) return;
+            if (headerAliases[field].some(alias => alias.toLowerCase() === cell)) {
+                columnIndexByField[field] = idx;
+            }
+        });
+    });
+
+    const hasHeader = ['Site', 'Shop', 'Regional', 'Class', 'Size']
+        .filter(field => columnIndexByField[field] !== undefined).length >= 3;
+
+    const dataStartIndex = hasHeader ? 1 : 0;
+    const fixedIndex = { Site: 0, Shop: 1, Regional: 2, Class: 3, Class2: 4, Size: 5, OM: 6, Type: 7, SpecialAttention: 8 };
+
+    const validRegions = ['HK', 'MO'];
+    const validCategories = ['A', 'B', 'C', 'D'];
+    const validSizes = Object.keys(SIZE_DEFINITIONS || {});
+    const validTypes = ['T', 'M', 'L'];
+
+    for (let i = dataStartIndex; i < rows.length; i++) {
+        const row = rows[i];
+        if (row.every(cell => cell.trim() === '')) continue;
+
+        const getCell = (field) => {
+            const idx = hasHeader ? columnIndexByField[field] : fixedIndex[field];
+            return (idx !== undefined && row[idx] !== undefined) ? row[idx].trim() : '';
+        };
+
+        const Site = getCell('Site');
+        const Shop = getCell('Shop');
+        const Regional = getCell('Regional').toUpperCase();
+        const Class = getCell('Class').toUpperCase();
+        const Class2 = getCell('Class2').toUpperCase();
+        let Size = getCell('Size').toUpperCase();
+        const OM = getCell('OM');
+        const Type = getCell('Type').toUpperCase();
+        const specialAttentionRaw = getCell('SpecialAttention');
+
+        const rowNumber = i + 1;
+
+        if (!Site || !Shop || !Regional || !Class || !Size) {
+            errors.push(`第 ${rowNumber} 行：缺少必填欄位（Site/Shop/Regional/Class/Size）`);
+            continue;
+        }
+
+        if (!validRegions.includes(Regional)) {
+            errors.push(`第 ${rowNumber} 行：Regional 必須為 HK 或 MO`);
+            continue;
+        }
+
+        if (!validCategories.includes(Class)) {
+            errors.push(`第 ${rowNumber} 行：Class 必須為 A/B/C/D`);
+            continue;
+        }
+
+        if (validSizes.length > 0 && !validSizes.includes(Size)) {
+            if (Size === 'TBC') {
+                console.warn(`第 ${rowNumber} 行（${Site} ${Shop}）：Size 為 TBC，預設為 M`);
+                Size = 'M';
+            } else {
+                errors.push(`第 ${rowNumber} 行：Size 必須為 ${validSizes.join('/')}`);
+                continue;
+            }
+        }
+
+        // 「需特別關注」欄位：有值且非否定詞即標記（CSV 中填「需特別關注」）
+        const specialAttention = specialAttentionRaw !== '' &&
+            !['n', 'no', 'false', '0', '否', '無'].includes(specialAttentionRaw.toLowerCase());
+
+        const storeObj = {
+            Site,
+            Shop,
+            Regional,
+            Class,
+            Size,
+            OM: OM || '',
+            Type: validTypes.includes(Type) ? Type : 'M',
+            SpecialAttention: specialAttention
+        };
+
+        // 如果有 Class2 欄位則加入
+        if (Class2) {
+            storeObj.Class2 = Class2;
+        }
+
+        stores.push(storeObj);
+    }
+
+    if (stores.length === 0 && errors.length === 0) {
+        errors.push('未讀取到任何有效店鋪資料');
+    }
+
+    return { stores, errors };
+}
+
+// 頁面啟動時自動讀取同目錄的 stores-template.csv；成功即覆寫 STORES_CONFIG.stores。
+// 僅適用於 HTTP(S)（GitHub Pages／本機伺服器）：以 file:// 雙擊開啟時瀏覽器會封鎖讀取本機檔案。
+// 回傳 { source: 'csv' | 'config', loaded, count, errors, reason }，供畫面顯示名單來源。
+async function loadStoresFromCsvFile() {
+    const info = { source: 'config', loaded: false, count: 0, errors: [], reason: '' };
+
+    try {
+        if (typeof fetch !== 'function') {
+            info.reason = '瀏覽器不支援 fetch';
+            return info;
+        }
+
+        // 加時間戳避開瀏覽器／GitHub Pages 快取，確保更新 CSV 後即時生效
+        const url = `${STORES_CSV_FILE}?v=${Date.now()}`;
+        const response = await fetch(url, { cache: 'no-store' });
+        if (!response.ok) {
+            info.reason = `HTTP ${response.status}`;
+            return info;
+        }
+
+        const text = await response.text();
+        const parsed = parseStoresCsvText(text);
+        if (parsed.stores.length === 0) {
+            info.errors = parsed.errors.slice();
+            info.reason = parsed.errors[0] || 'CSV 沒有有效店鋪資料';
+            return info;
+        }
+
+        STORES_CONFIG.stores = parsed.stores;
+        info.source = 'csv';
+        info.loaded = true;
+        info.count = parsed.stores.length;
+        info.errors = parsed.errors.slice();
+        return info;
+    } catch (err) {
+        // 以 file:// 開啟時 fetch 會被瀏覽器攔截 → 交由 loadStoresFromBridge()／config.js 接手
+        if (typeof location !== 'undefined' && location.protocol === 'file:') {
+            info.reason = '以 file:// 本機開啟，瀏覽器不容許直接讀取本機 CSV';
+        } else {
+            info.reason = (err && err.message) ? err.message : '無法讀取檔案';
+        }
+        return info;
+    }
+}
+
+// file:// 開啟時的替代方案：讀取 stores-template.js 提供的同一份 CSV 內容
+// （該檔由 stores-template.csv 自動生成，經 <script> 載入不受 file:// 的 fetch 限制）
+function loadStoresFromBridge() {
+    const info = { source: 'config', loaded: false, count: 0, errors: [], reason: '' };
+
+    try {
+        const text = (typeof window !== 'undefined' && typeof window.STORES_TEMPLATE_CSV === 'string')
+            ? window.STORES_TEMPLATE_CSV
+            : '';
+        if (!text.trim()) {
+            info.reason = '找不到 stores-template.js';
+            return info;
+        }
+
+        const parsed = parseStoresCsvText(text);
+        if (parsed.stores.length === 0) {
+            info.errors = parsed.errors.slice();
+            info.reason = parsed.errors[0] || 'stores-template.js 沒有有效店鋪資料';
+            return info;
+        }
+
+        STORES_CONFIG.stores = parsed.stores;
+        info.source = 'bridge';
+        info.loaded = true;
+        info.count = parsed.stores.length;
+        info.errors = parsed.errors.slice();
+        return info;
+    } catch (err) {
+        info.reason = (err && err.message) ? err.message : '無法讀取 stores-template.js';
+        return info;
+    }
+}
+
+// 啟動載入順序：
+//   1. HTTP(S)：fetch stores-template.csv（最新）→ 失敗才試 stores-template.js
+//   2. file://：直接試 stores-template.js（fetch 必被瀏覽器攔截，省掉 console 紅字）
+//   3. 全部失敗：保留 config.js 內置名單
+async function loadStoresAtStartup() {
+    const isFileProtocol = typeof location !== 'undefined' && location.protocol === 'file:';
+
+    if (!isFileProtocol) {
+        const csvInfo = await loadStoresFromCsvFile();
+        if (csvInfo.loaded) return csvInfo;
+
+        const bridgeInfo = loadStoresFromBridge();
+        if (bridgeInfo.loaded) {
+            bridgeInfo.reason = `未能讀取 ${STORES_CSV_FILE}（${csvInfo.reason || '未知原因'}），改用 stores-template.js`;
+            bridgeInfo.errors = csvInfo.errors && csvInfo.errors.length ? csvInfo.errors : bridgeInfo.errors;
+            return bridgeInfo;
+        }
+
+        csvInfo.reason = [csvInfo.reason, bridgeInfo.reason].filter(Boolean).join('；');
+        return csvInfo;
+    }
+
+    const bridgeInfo = loadStoresFromBridge();
+    if (bridgeInfo.loaded) return bridgeInfo;
+
+    return {
+        source: 'config',
+        loaded: false,
+        count: 0,
+        errors: [],
+        reason: `以 file:// 本機開啟，瀏覽器會封鎖讀取本機 CSV（${bridgeInfo.reason || '找不到 stores-template.js'}）`
+    };
+}
+
 class SafetyStockCalculator {
-    constructor() {
+    constructor(options = {}) {
         this.stores = [];
+        this.storesLoadInfo = (options && options.storesLoadInfo) || null; // 啟動時店鋪名單載入結果
+        this.storesSourceOverride = null; // 'upload' = 工作階段內手動上載 CSV 覆蓋
         this.selectedStores = [];
         this.safetyStockMatrix = {};
         this.results = [];
@@ -103,6 +396,8 @@ class SafetyStockCalculator {
         this.ezManualOverrides = {};
         this.ezStatusFilter = 'all';
         this.ezSearchText = '';
+        this.ezSortKey = null; // 表頭排序欄位（null＝預設：RF 先，再 Site Code）
+        this.ezSortDir = 'asc'; // 'asc' | 'desc'
         this.ezRows = [];
         // 首次派貨模式（預設關閉；開啟後按 Safety Qty 150%–200% 計實際首次派貨數量，只作計算，Buyer 自行開 STO/PO）
         this.firstAllocEnabled = false;
@@ -115,6 +410,7 @@ class SafetyStockCalculator {
     init() {
         this.renderAppVersion();
         this.loadStoresFromConfig();
+        this.renderStoresSourceInfo();
         this.loadSafetyStockMatrix();
         this.renderOmFilterButtons();
         this.renderOmScopeButtons();
@@ -556,6 +852,35 @@ class SafetyStockCalculator {
                 this.storeMap.set(store.Site, store);
             });
         }
+    }
+
+    // 店鋪名單管理區顯示目前名單來源（自動讀取 stores-template.csv／file:// 用 stores-template.js／退回 config.js／手動上載）
+    renderStoresSourceInfo() {
+        const el = document.getElementById('storesSourceInfo');
+        if (!el) return;
+        const info = this.storesLoadInfo;
+        const count = this.stores ? this.stores.length : 0;
+        const errorNote = (info && info.errors && info.errors.length > 0)
+            ? `；⚠️ 有 ${info.errors.length} 行格式有誤已略過，詳見瀏覽器 Console`
+            : '';
+        let text = '';
+        let stateClass = 'is-fallback';
+        if (this.storesSourceOverride === 'upload') {
+            text = `📤 店鋪名單來源：手動上載 CSV（${count} 間）。重新載入頁面後會改以 stores-template.csv 檔案為準。`;
+            stateClass = 'is-csv';
+        } else if (info && info.loaded && info.source === 'csv') {
+            text = `📄 店鋪名單來源：${STORES_CSV_FILE} 自動載入（${count} 間）${errorNote}。`;
+            stateClass = errorNote ? 'is-warning' : 'is-csv';
+        } else if (info && info.loaded && info.source === 'bridge') {
+            text = `📄 店鋪名單來源：stores-template.js（由 ${STORES_CSV_FILE} 生成，file:// 開啟時使用；${count} 間）${errorNote}。`;
+            stateClass = errorNote ? 'is-warning' : 'is-csv';
+        } else {
+            const reason = info && info.reason ? `（${info.reason}）` : '';
+            text = `⚠️ 未能自動讀取 ${STORES_CSV_FILE}${reason}，現使用 config.js 內置名單（${count} 間）。更新名單：以網址（GitHub Pages／本機伺服器）開啟會自動讀取 CSV；以 file:// 雙擊開啟請先執行 sync-stores.bat 生成 stores-template.js，或按下方「上載 CSV」手動載入。`;
+            stateClass = 'is-fallback';
+        }
+        el.textContent = text;
+        el.className = `hint stores-source-info ${stateClass}`;
     }
 
     loadSafetyStockMatrix() {
@@ -1121,7 +1446,7 @@ class SafetyStockCalculator {
             manager: [],
             specialStore: []
         };
-        document.querySelectorAll('.filter-btn.active').forEach(btn => {
+        document.querySelectorAll('.category-filters .filter-btn.active').forEach(btn => {
             btn.classList.remove('active');
         });
         this.resetOmStoresPanel();
@@ -2293,10 +2618,15 @@ class SafetyStockCalculator {
                 this.customSafetyStock = {};
                 this.matrixDraft = this.buildDefaultMatrix();
             }
+            this.syncDraftToApplied({ silent: true });
             this.renderSafetyStockMatrix();
-            this.enableMatrixEdit(); // 保持編輯模式
             this.saveToLocalStorage();
             this.renderMatrixSummary(); // 更新統計摘要
+            // 同步店鋪清單、預覽與既有結果，避免重置後畫面／匯出仍是舊值
+            try { this.renderStores(); } catch (e) {}
+            try { this.updateStoresPreview(); } catch (e) {}
+            try { this.updateCockpitBar(); } catch (e) {}
+            this.scheduleAutoCalculate();
         }
     }
 
@@ -2318,11 +2648,12 @@ class SafetyStockCalculator {
             });
         }
 
+        // 同步更新所有依賴 store 的介面（店鋪清單／預覽／已算結果），避免重置後仍顯示舊值
         this.syncDraftToApplied({ silent: true });
-
         this.renderStores();
         this.updateStoresPreview();
         this.updateCockpitBar();
+        this.renderMatrixSummary();
         this.scheduleAutoCalculate();
         if (!options.silent) {
             this.showToast(clearedStoreCustom > 0
@@ -2342,9 +2673,10 @@ class SafetyStockCalculator {
             resultBody.innerHTML = '<tr><td colspan="9" class="empty-message">請選擇店鋪後點擊「計算」按鈕</td></tr>';
         }
 
+        const detailCols = this.firstAllocEnabled ? 12 : 11;
         const detailBody = document.getElementById('detailTableBody');
         if (detailBody) {
-            detailBody.innerHTML = '<tr><td colspan="10" class="empty-message">請選擇店鋪後點擊「計算」按鈕</td></tr>';
+            detailBody.innerHTML = `<tr><td id="advDetailEmptyCell" colspan="${detailCols}" class="empty-message">請選擇店鋪後點擊「計算」按鈕</td></tr>`;
         }
 
         const omSummaryBody = document.getElementById('omSummaryTableBody');
@@ -2543,6 +2875,14 @@ class SafetyStockCalculator {
         
         // 按區域分組
         const regions = ['HK', 'MO'];
+
+        // 每個群組實際有 Safety > 0 的店舖數（群組混合 0 值／OM 範圍外店舖時不可直接用 storeCount）
+        const carryCountByTypeCode = {};
+        this.results.forEach(r => {
+            if (r.safetyStock > 0) {
+                carryCountByTypeCode[r.typeCode] = (carryCountByTypeCode[r.typeCode] || 0) + 1;
+            }
+        });
         
         regions.forEach(region => {
             const regionResults = this.summaryResults.filter(r => r.region === region);
@@ -2564,7 +2904,7 @@ class SafetyStockCalculator {
                 const isMixed = (result.ssMax ?? displaySs) !== (result.ssMin ?? displaySs);
                 const ssTitle = isMixed ? '此群組含不同自訂值，顯示平均值' : '';
                 const carryStatus = result.allShopQty > 0 ? 'Y' : 'FALSE';
-                if (result.allShopQty > 0) carryCount += result.storeCount;
+                carryCount += carryCountByTypeCode[result.typeCode] || 0;
                 
                 // Type 標籤樣式（商業級高對比配色）
                 const typeColors = { 'T': '#9f1239', 'M': '#0f766e', 'L': '#0369a1', '不分類': '#475569' };
@@ -2667,16 +3007,16 @@ class SafetyStockCalculator {
             const isSpecial = isSpecialAttentionStore(store);
 
             tr.innerHTML = `
-                <td>${result.region}</td>
-                <td><span class="detail-code">${result.code}</span></td>
-                <td><strong>${result.name}</strong></td>
-                <td><span class="badge type-badge-${typeKey}" style="background:${typeColor}; color:#ffffff;">${typeLabel}</span></td>
-                <td><span class="detail-type-code">${result.typeCode}</span></td>
-                <td><span class="badge category-${result.category.toLowerCase()}">${result.category}</span></td>
-                <td><span class="badge badge-neutral">${store?.Size || result.size}</span></td>
+                <td>${escapeHtml(result.region)}</td>
+                <td><span class="detail-code">${escapeHtml(result.code)}</span></td>
+                <td><strong>${escapeHtml(result.name)}</strong></td>
+                <td><span class="badge type-badge-${typeKey}" style="background:${typeColor}; color:#ffffff;">${escapeHtml(typeLabel)}</span></td>
+                <td><span class="detail-type-code">${escapeHtml(result.typeCode)}</span></td>
+                <td><span class="badge category-${escapeHtml(String(result.category).toLowerCase())}">${escapeHtml(result.category)}</span></td>
+                <td><span class="badge badge-neutral">${escapeHtml(store?.Size || result.size)}</span></td>
                 <td style="text-align:center; font-weight:700;">${result.safetyStock}</td>
                 ${firstAllocCell}
-                <td>${omName}</td>
+                <td>${escapeHtml(omName)}</td>
                 <td class="carry-status ${carryStatus === 'Y' ? 'carry-yes' : 'carry-no'}">${carryStatus}</td>
                 <td class="special-attention-cell"${isSpecial ? ` title="${specialAttentionTitle()}"` : ''}>${isSpecial ? '⭐ 需特別關注' : ''}</td>
             `;
@@ -2774,7 +3114,7 @@ class SafetyStockCalculator {
             
             html += `
                 <tr>
-                    <td><strong>${om.omName}</strong></td>
+                    <td><strong>${escapeHtml(om.omName)}</strong></td>
                     <td>${regionDisplay}</td>
                     <td style="text-align:center">${om.storeCount}</td>
                     <td style="text-align:center">${om.avgSS}</td>
@@ -2901,10 +3241,14 @@ class SafetyStockCalculator {
         if (result) {
             result.safetyStock = newValue;
 
+            // 不在分貨 OM 範圍的店舖一律維持 0，不可被群組編輯蓋成非 0
+            let inScopeCount = 0;
             this.results.forEach(r => {
-                if (r.typeCode === typeCode) {
-                    r.safetyStock = newValue;
-                }
+                if (r.typeCode !== typeCode) return;
+                const st = this.storeMap.get(r.code);
+                const inScope = !st || this.isStoreInOmScope(st);
+                r.safetyStock = inScope ? newValue : 0;
+                if (inScope) inScopeCount++;
             });
 
             // 該群組成員若留有個別店鋪自訂值，下次 calculate() 會優先採用、蓋過剛設的群組值；
@@ -2916,11 +3260,13 @@ class SafetyStockCalculator {
                 }
             });
 
-            result.allShopQty = result.storeCount * newValue;
-            // 群組已統一為單一值（個別自訂值已清除），同步 min/max/顯示值
-            result.ssMin = newValue;
-            result.ssMax = newValue;
-            result.displaySs = newValue;
+            result.allShopQty = inScopeCount * newValue;
+            // 群組含 OM 範圍外店舖時維持 0／新值的混合狀態，與 calculate() 的平均顯示一致
+            result.ssMin = inScopeCount < result.storeCount ? 0 : newValue;
+            result.ssMax = inScopeCount > 0 ? newValue : 0;
+            result.displaySs = result.ssMin !== result.ssMax
+                ? Math.round(result.allShopQty / result.storeCount)
+                : result.ssMax;
 
             if (mode === 'mode2') {
                 const key = `${result.region}-${result.category}-${result.size}`;
@@ -2953,8 +3299,11 @@ class SafetyStockCalculator {
         displayValue.style.display = 'inline-block';
         editValue.style.display = 'none';
         
-        // 重新顯示結果以更新總計
+        // 重新顯示結果以更新總計，並同步所有依賴結果的區塊
         this.displayResults();
+        try { this.displayOmSummary(); } catch (e) {}
+        try { this.renderMatrixSummary(); } catch (e) {}
+        try { this.refreshQuickReportForMode(); } catch (e) {}
         this.saveToLocalStorage();
         try { this.renderStores(); } catch (e) {}
         try { this.updateCockpitBar(); } catch (e) {}
@@ -3052,7 +3401,8 @@ class SafetyStockCalculator {
             const carry = ss > 0 ? 'Y' : '';
             const q = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
             const faCol = faEnabled ? `,${this.calcFirstAllocQty(ss)}` : '';
-            csv += `${store.Regional},${q(store.Site)},${q(store.Shop)},${store.Class},${q(dim)},${tc},${q(store.OM || '')},${ss}${faCol},${carry}\n`;
+            // 欄位順序必須與表頭一致：代號,店鋪名稱,區域,舖類,面積/類型,類型代碼,OM,Safety Stock[,首次派貨],Carry
+            csv += `${q(store.Site)},${q(store.Shop)},${q(store.Regional)},${q(store.Class)},${q(dim)},${q(tc)},${q(store.OM || '')},${ss}${faCol},${q(carry)}\n`;
         });
         this.downloadBlob(new Blob([csv], { type: 'text/csv;charset=utf-8;' }), this.generateFileName('safetystock_quickreport', 'csv'));
     }
@@ -3994,11 +4344,15 @@ class SafetyStockCalculator {
         let totalStores = 0;
         let totalSS = 0;
         let carryCount = 0;
+        const carryCountByTypeCode = {};
+        this.results.forEach(r => {
+            if (r.safetyStock > 0) carryCountByTypeCode[r.typeCode] = (carryCountByTypeCode[r.typeCode] || 0) + 1;
+        });
         
         let summaryHTML = '';
         this.summaryResults.forEach(result => {
             const carry = result.allShopQty > 0 ? 'Y' : 'FALSE';
-            if (result.allShopQty > 0) carryCount += result.storeCount;
+            carryCount += carryCountByTypeCode[result.typeCode] || 0;
             totalStores += result.storeCount;
             totalSS += result.allShopQty;
             const sizeDisplay = result.displaySize || result.size;
@@ -4157,10 +4511,13 @@ class SafetyStockCalculator {
             const type = store.Type || 'M';
             const special = store.SpecialAttention ? '需特別關注' : '';
 
-            // 處理可能包含逗號的店鋪名稱
-            const escapedShop = shop.includes(',') ? `"${shop}"` : shop;
+            // 處理可能包含逗號、雙引號或換行的店鋪名稱（標準 CSV 轉義）
+            const csvField = (v) => {
+                const str = String(v == null ? '' : v);
+                return /[",\r\n]/.test(str) ? `"${str.replace(/"/g, '""')}"` : str;
+            };
 
-            return `${site},${escapedShop},${regional},${classVal},${class2},${size},${om},${type},${special}`;
+            return [site, shop, regional, classVal, class2, size, om, type, special].map(csvField).join(',');
         });
         
         // 組合 CSV 內容
@@ -4202,6 +4559,7 @@ class SafetyStockCalculator {
 
                 this.stores = parsed.stores;
                 STORES_CONFIG.stores = parsed.stores;
+                this.storesSourceOverride = 'upload';
                 // 重建店鋪索引 Map
                 this.storeMap = new Map();
                 this.stores.forEach(store => {
@@ -4213,6 +4571,7 @@ class SafetyStockCalculator {
                 this.renderOmScopeButtons();
                 this.qrPopulateOmFilter();
                 this.renderStores();
+                this.renderStoresSourceInfo();
                 this.scheduleAutoCalculate();
                 this.saveToLocalStorage();
                 alert(`店鋪名單更新成功！共 ${parsed.stores.length} 間店鋪。`);
@@ -4233,173 +4592,14 @@ class SafetyStockCalculator {
         e.target.value = '';
     }
 
+    // 實際解析交由檔案頂層 parseStoresCsvText()（自動載入 stores-template.csv 與手動上載共用同一套邏輯）
     parseStoresCsv(text) {
-        const rows = this.parseCsv(text);
-        const errors = [];
-        const stores = [];
-
-        if (rows.length === 0) {
-            return { stores, errors: ['CSV 內容為空'] };
-        }
-
-        const headerAliases = {
-            Site: ['site', 'code', 'storecode', '代號', '代碼', '店舖代號', '店鋪代號'],
-            Shop: ['shop', 'name', 'storename', '店舖', '店鋪', '店名', '店舖名稱', '店鋪名稱'],
-            Regional: ['regional', 'region', 'area', 'hk/mo', '區域', '地區'],
-            Class: ['class', 'class 1', 'class1', 'category', '舖類', '舖類別', '類別'],
-            Class2: ['class 2', 'class2', 'sub class', '子類別', '舖類2'],
-            Size: ['size', 'area size', '貨場面積', '面積'],
-            OM: ['om', 'manager', '營運經理', '經理'],
-            Type: ['type', '客源類型', '客源', '店舖類型'],
-            SpecialAttention: ['需特別關注', '特別關注', 'specialattention', 'special attention']
-        };
-
-        const headerRow = rows[0].map(v => v.trim());
-        const headerLower = headerRow.map(v => v.toLowerCase());
-        const columnIndexByField = {};
-
-        headerLower.forEach((cell, idx) => {
-            Object.keys(headerAliases).forEach(field => {
-                if (columnIndexByField[field] !== undefined) return;
-                if (headerAliases[field].some(alias => alias.toLowerCase() === cell)) {
-                    columnIndexByField[field] = idx;
-                }
-            });
-        });
-
-        const hasHeader = ['Site', 'Shop', 'Regional', 'Class', 'Size']
-            .filter(field => columnIndexByField[field] !== undefined).length >= 3;
-
-        const dataStartIndex = hasHeader ? 1 : 0;
-        const fixedIndex = { Site: 0, Shop: 1, Regional: 2, Class: 3, Class2: 4, Size: 5, OM: 6, Type: 7, SpecialAttention: 8 };
-
-        const validRegions = ['HK', 'MO'];
-        const validCategories = ['A', 'B', 'C', 'D'];
-        const validSizes = Object.keys(SIZE_DEFINITIONS || {});
-        const validTypes = ['T', 'M', 'L'];
-
-        for (let i = dataStartIndex; i < rows.length; i++) {
-            const row = rows[i];
-            if (row.every(cell => cell.trim() === '')) continue;
-
-            const getCell = (field) => {
-                const idx = hasHeader ? columnIndexByField[field] : fixedIndex[field];
-                return (idx !== undefined && row[idx] !== undefined) ? row[idx].trim() : '';
-            };
-
-            const Site = getCell('Site');
-            const Shop = getCell('Shop');
-            const Regional = getCell('Regional').toUpperCase();
-            const Class = getCell('Class').toUpperCase();
-            const Class2 = getCell('Class2').toUpperCase();
-            let Size = getCell('Size').toUpperCase();
-            const OM = getCell('OM');
-            const Type = getCell('Type').toUpperCase();
-            const specialAttentionRaw = getCell('SpecialAttention');
-
-            const rowNumber = i + 1;
-
-            if (!Site || !Shop || !Regional || !Class || !Size) {
-                errors.push(`第 ${rowNumber} 行：缺少必填欄位（Site/Shop/Regional/Class/Size）`);
-                continue;
-            }
-
-            if (!validRegions.includes(Regional)) {
-                errors.push(`第 ${rowNumber} 行：Regional 必須為 HK 或 MO`);
-                continue;
-            }
-
-            if (!validCategories.includes(Class)) {
-                errors.push(`第 ${rowNumber} 行：Class 必須為 A/B/C/D`);
-                continue;
-            }
-
-            if (validSizes.length > 0 && !validSizes.includes(Size)) {
-                if (Size === 'TBC') {
-                    console.warn(`第 ${rowNumber} 行（${Site} ${Shop}）：Size 為 TBC，預設為 M`);
-                    Size = 'M';
-                } else {
-                    errors.push(`第 ${rowNumber} 行：Size 必須為 ${validSizes.join('/')}`);
-                    continue;
-                }
-            }
-
-            // 「需特別關注」欄位：有值且非否定詞即標記（CSV 中填「需特別關注」）
-            const specialAttention = specialAttentionRaw !== '' &&
-                !['n', 'no', 'false', '0', '否', '無'].includes(specialAttentionRaw.toLowerCase());
-
-            const storeObj = {
-                Site,
-                Shop,
-                Regional,
-                Class,
-                Size,
-                OM: OM || '',
-                Type: validTypes.includes(Type) ? Type : 'M',
-                SpecialAttention: specialAttention
-            };
-
-            // 如果有 Class2 欄位則加入
-            if (Class2) {
-                storeObj.Class2 = Class2;
-            }
-
-            stores.push(storeObj);
-        }
-
-        if (stores.length === 0 && errors.length === 0) {
-            errors.push('未讀取到任何有效店鋪資料');
-        }
-
-        return { stores, errors };
+        return parseStoresCsvText(text);
     }
 
+
     parseCsv(text) {
-        const rows = [];
-        let row = [];
-        let field = '';
-        let inQuotes = false;
-
-        for (let i = 0; i < text.length; i++) {
-            const char = text[i];
-            const next = text[i + 1];
-
-            if (inQuotes) {
-                if (char === '"') {
-                    if (next === '"') {
-                        field += '"';
-                        i++;
-                    } else {
-                        inQuotes = false;
-                    }
-                } else {
-                    field += char;
-                }
-            } else {
-                if (char === '"') {
-                    inQuotes = true;
-                } else if (char === ',') {
-                    row.push(field);
-                    field = '';
-                } else if (char === '\n') {
-                    row.push(field);
-                    rows.push(row);
-                    row = [];
-                    field = '';
-                } else if (char === '\r') {
-                    continue;
-                } else {
-                    field += char;
-                }
-            }
-        }
-
-        if (field.length > 0 || row.length > 0) {
-            row.push(field);
-            rows.push(row);
-        }
-
-        return rows.filter(r => r.some(cell => cell.trim() !== ''));
+        return parseCsvText(text);
     }
 
     // ==================== 店鋪管理區域摺疊與密碼保護 ====================
@@ -4538,8 +4738,13 @@ class SafetyStockCalculator {
                 // 任何欄位有變更（例如 OM 重新分配）都改用 config.js 的新資料）
                 if (!storeCountMismatch && !needsTypeUpdate && !needsClass2Update && !needsSpecialAttentionUpdate && data.stores.length > 0) {
                     const standardFields = ['Site', 'Shop', 'Regional', 'Class', 'Class2', 'Size', 'OM', 'Type', 'SpecialAttention'];
+                    // 布林值 false 與缺省視為相同（CSV 解析會明確寫入 SpecialAttention:false，
+                    // config.js 則只在需要特別關注時才有此屬性），避免升級後誤判名單有變而重設
                     const fingerprint = (stores) => stores
-                        .map(s => standardFields.map(f => String(s[f] ?? '')).join('|'))
+                        .map(s => standardFields.map(f => {
+                            const v = s[f];
+                            return (v === undefined || v === null || v === false) ? '' : String(v);
+                        }).join('|'))
                         .sort()
                         .join(',');
                     if (fingerprint(data.stores) !== fingerprint(STORES_CONFIG.stores)) {
@@ -5113,13 +5318,18 @@ class SafetyStockCalculator {
     }
 
     // 依店舖數量計算矩陣總量
+    // 基準與 scaleMatrixToTarget／calculateMatrixSummary 一致：有選店時只計已選店鋪，否則計全店；並只限分貨 OM 範圍內
     calculateStoreTotals(matrix, mode = this.calculationMode) {
         let totalHK = 0;
         let totalMO = 0;
         let totalAll = 0;
 
-        // 只計分貨 OM 範圍內的店鋪（範圍為空 = 全部），與 scaleMatrixToTarget 基準一致
-        this.stores.filter(store => this.isStoreInOmScope(store)).forEach(store => {
+        const basisStores = (this.selectedStores.length > 0
+            ? this.selectedStores.map(idx => this.stores[idx]).filter(Boolean)
+            : this.stores
+        ).filter(store => this.isStoreInOmScope(store));
+
+        basisStores.forEach(store => {
             let value = 0;
             if (mode === 'mode2') {
                 value = matrix?.[store.Regional]?.[store.Class]?.M?.[store.Size] ?? 0;
@@ -5797,7 +6007,7 @@ class SafetyStockCalculator {
         if (tfoot) {
             tfoot.innerHTML = firstAllocEnabled
                 ? `<tr>
-                    <td></td><td colspan="7" style="text-align:right">合計：</td>
+                    <td></td><td colspan="6" style="text-align:right">合計：</td>
                     <td style="text-align:center">${totalSS}</td>
                     <td style="text-align:center;color:#b45309;font-weight:700;">${totalFirstAlloc}</td>
                     <td style="text-align:center">${carryCount}</td>
@@ -5830,7 +6040,7 @@ class SafetyStockCalculator {
                     const mixed = t.ssMax !== t.ssMin;
                     const displaySs = mixed ? Math.round(t.total / t.count) : t.ssFirst;
                     const ssTitle = mixed ? '此群組含不同自訂值，顯示平均值' : '';
-                    h += `<tr><td>${t.typeCode}</td><td>${t.region}</td><td>${t.category}</td><td>${t.dimension}</td><td>${t.count}</td><td title="${ssTitle}">${displaySs}</td><td>${t.total}</td></tr>`;
+                    h += `<tr><td>${escapeHtml(t.typeCode)}</td><td>${escapeHtml(t.region)}</td><td>${escapeHtml(t.category)}</td><td>${escapeHtml(t.dimension)}</td><td>${t.count}</td><td title="${ssTitle}">${displaySs}</td><td>${t.total}</td></tr>`;
             });
             h += `<tr class="qr-sub-total"><td colspan="4">合計</td><td>${storeCount}</td><td></td><td>${totalSS}</td></tr>`;
             typeBody.innerHTML = h;
@@ -5844,7 +6054,7 @@ class SafetyStockCalculator {
             oms.forEach(om => {
                 const pct = totalSS > 0 ? ((om.totalSS / totalSS) * 100).toFixed(1) : 0;
                 const avgOm = om.count > 0 ? Math.round(om.totalSS / om.count) : 0;
-                h += `<tr><td>${om.name}</td><td>${om.count}</td><td>${om.totalSS}</td><td>${avgOm}</td><td>${pct}%</td></tr>`;
+                h += `<tr><td>${escapeHtml(om.name)}</td><td>${om.count}</td><td>${om.totalSS}</td><td>${avgOm}</td><td>${pct}%</td></tr>`;
             });
             h += `<tr class="qr-sub-total"><td>合計</td><td>${storeCount}</td><td>${totalSS}</td><td>${avg}</td><td>100%</td></tr>`;
             omBody.innerHTML = h;
@@ -6313,10 +6523,9 @@ class SafetyStockCalculator {
         toggleVis('qrStatFirstAllocCard', enabled);
         toggleVis('ezKpiFirstAllocCard', enabled);
         const ezTh = document.getElementById('ezFirstAllocTh');
-        if (ezTh) {
-            ezTh.style.display = enabled ? '' : 'none';
-            if (enabled) ezTh.innerHTML = `首次派貨 Qty <small>(${pct}%)</small>`;
-        }
+        if (ezTh) ezTh.style.display = enabled ? '' : 'none';
+        const ezThLabel = document.getElementById('ezFirstAllocLabel');
+        if (ezThLabel) ezThLabel.innerHTML = `首次派貨 Qty <small>(${pct}%)</small>`;
         const advEmpty = document.getElementById('advDetailEmptyCell');
         if (advEmpty) advEmpty.setAttribute('colspan', enabled ? '12' : '11');
     }
@@ -6666,17 +6875,33 @@ class SafetyStockCalculator {
         // Step 4: 篩選分頁、搜尋、重設手動值、複製與匯出 Excel
         document.querySelectorAll('#ezStatusFilterTabs .ez-ftab').forEach(btn => {
             btn.addEventListener('click', () => {
-                this.ezStatusFilter = btn.dataset.status || 'all';
-                document.querySelectorAll('#ezStatusFilterTabs .ez-ftab').forEach(b => {
-                    b.classList.toggle('active', b === btn);
-                });
-                this.ezRenderTable();
+                this.ezSetStatusFilter(btn.dataset.status || 'all');
             });
+        });
+
+        // Safety Qty = 1 快速篩選：點擊 KPI 卡（再點一次取消）或警示列「只看這 N 間」按鈕
+        const ezKpiOneCardEl = document.getElementById('ezKpiOneCard');
+        if (ezKpiOneCardEl) {
+            ezKpiOneCardEl.addEventListener('click', () => this.ezToggleOneQtyFilter());
+            ezKpiOneCardEl.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    this.ezToggleOneQtyFilter();
+                }
+            });
+        }
+        document.getElementById('ezOneQtyFilterBtn')?.addEventListener('click', () => {
+            this.ezSetStatusFilter('ONE', { scroll: true });
         });
 
         document.getElementById('ezTableSearch')?.addEventListener('input', (e) => {
             this.ezSearchText = e.target.value.trim().toLowerCase();
             this.ezRenderTable();
+        });
+
+        // 表頭排序：點擊欄位標題切換 升冪 → 降冪 → 預設順序（RF 先、再 Site Code）
+        document.querySelectorAll('#ezPreviewTable thead .ez-sort-btn').forEach(btn => {
+            btn.addEventListener('click', () => this.ezToggleSort(btn.dataset.sortKey));
         });
 
         document.getElementById('ezResetManualBtn')?.addEventListener('click', () => {
@@ -6691,9 +6916,24 @@ class SafetyStockCalculator {
             if (!input) return;
             const site = input.dataset.site;
             if (!site) return;
+            const prevRow = (this.ezRows || []).find(r => r.site === site);
+            const prevQty = prevRow ? prevRow.safetyQty : null;
             const val = Math.max(0, Math.round(parseFloat(input.value) || 0));
             this.ezManualOverrides[site] = val;
             this.ezRecalculate();
+            // Safety = 1 調整提示（尤其在「只看 Safety = 1」篩選下，改完會自動移出清單）
+            if (prevQty === 1 && val !== 1) {
+                const remain = (this.ezRows || []).filter(r => r.safetyQty === 1).length;
+                if (this.ezStatusFilter === 'ONE') {
+                    this.ezShowToast(remain > 0
+                        ? `✅ ${site} 已改為 ${val} 件，已移出「Safety = 1」名單（剩餘 ${remain} 間）`
+                        : `🎉 ${site} 已改為 ${val} 件；已沒有 Safety Qty = 1 的店舖`);
+                } else {
+                    this.ezShowToast(`✅ ${site} 已改為 ${val} 件（Safety = 1 店舖剩餘 ${remain} 間）`);
+                }
+            } else if (prevQty !== 1 && val === 1) {
+                this.ezShowToast(`⚠️ ${site} 設為 1 件（不建議設定 1 件的 Safety）`);
+            }
         });
 
         document.getElementById('ezCopyBtn')?.addEventListener('click', () => this.ezCopyRfColumns());
@@ -7141,6 +7381,8 @@ class SafetyStockCalculator {
         this.ezManualOverrides = {};
         this.ezStatusFilter = 'all';
         this.ezSearchText = '';
+        this.ezSortKey = null;
+        this.ezSortDir = 'asc';
         this.firstAllocEnabled = false;
         this.firstAllocPct = 150;
 
@@ -7151,9 +7393,8 @@ class SafetyStockCalculator {
         });
         const acList = document.getElementById('ezAutocompleteList');
         if (acList) acList.style.display = 'none';
-        document.querySelectorAll('#ezStatusFilterTabs .ez-ftab').forEach(btn => {
-            btn.classList.toggle('active', btn.dataset.status === 'all');
-        });
+        this.ezSyncFilterUI();
+        this.ezSyncSortUI();
 
         // 同時清掉瀏覽器記憶的輸入狀態，避免重新載入又復原
         try {
@@ -7196,7 +7437,9 @@ class SafetyStockCalculator {
             if (!isExcluded && targetTotal > 0) {
                 autoQty = scaledMatrix?.[store.Regional]?.[store.Class]?.[type]?.[store.Size] ?? 0;
             }
-            const hasManual = Object.prototype.hasOwnProperty.call(this.ezManualOverrides, store.Site);
+            const manual = Object.prototype.hasOwnProperty.call(this.ezManualOverrides, store.Site);
+            // 已排除（不派）店舖一律 ND、Safety Qty = 0；手動改值只在非排除時生效
+            const hasManual = !isExcluded && manual;
             const safetyQty = hasManual ? this.ezManualOverrides[store.Site] : autoQty;
             const status = safetyQty > 0 ? 'RF' : 'ND';
             const firstAllocQty = this.calcFirstAllocQty(safetyQty);
@@ -7254,6 +7497,8 @@ class SafetyStockCalculator {
         setEl('ezCountAll', String(rows.length));
         setEl('ezCountRf', String(rfCount));
         setEl('ezCountNd', String(ndCount));
+        setEl('ezCountOne', String(oneQtyCount));
+        setEl('ezOneQtyFilterCount', String(oneQtyCount));
 
         // Safety = 1 件店舖統計（不建議設定 1 件的 Safety）
         setEl('ezKpiOne', String(oneQtyCount));
@@ -7273,10 +7518,9 @@ class SafetyStockCalculator {
         setEl('ezFirstAllocTotal', firstAllocTotal.toLocaleString());
         setEl('ezFirstAllocStoreCount', String(firstAllocStoreCount));
         const firstAllocTh = document.getElementById('ezFirstAllocTh');
-        if (firstAllocTh) {
-            firstAllocTh.style.display = firstAllocEnabled ? '' : 'none';
-            if (firstAllocEnabled) firstAllocTh.innerHTML = `首次派貨 Qty <small>(${firstAllocPct}%)</small>`;
-        }
+        if (firstAllocTh) firstAllocTh.style.display = firstAllocEnabled ? '' : 'none';
+        const firstAllocLabel = document.getElementById('ezFirstAllocLabel');
+        if (firstAllocLabel) firstAllocLabel.innerHTML = `首次派貨 Qty <small>(${firstAllocPct}%)</small>`;
 
         const resetBtn = document.getElementById('ezResetManualBtn');
         if (resetBtn) {
@@ -7284,6 +7528,128 @@ class SafetyStockCalculator {
         }
 
         this.ezRenderTable();
+        this.ezSyncFilterUI();
+        this.ezSyncSortUI();
+    }
+
+    // ===== 表頭排序（簡易模式預覽表）=====
+
+    // 點擊欄位標題：其他欄 → 升冪；同一欄 升冪 → 降冪 → 回復預設（RF 先、再 Site Code）
+    ezToggleSort(key) {
+        if (!key) return;
+        if (this.ezSortKey !== key) {
+            this.ezSortKey = key;
+            this.ezSortDir = 'asc';
+        } else if (this.ezSortDir === 'asc') {
+            this.ezSortDir = 'desc';
+        } else {
+            this.ezSortKey = null;
+            this.ezSortDir = 'asc';
+        }
+        this.ezRenderTable();
+        this.ezSyncSortUI();
+    }
+
+    // 各欄排序比較（回傳負數／0／正數；空格 / 未知值排最後）
+    ezCompareRows(a, b, key) {
+        if (!this._ezSortCollator) {
+            try {
+                this._ezSortCollator = new Intl.Collator('zh-HK', { numeric: true, sensitivity: 'base' });
+            } catch (e) {
+                this._ezSortCollator = { compare: (x, y) => String(x).localeCompare(String(y)) };
+            }
+        }
+        const collator = this._ezSortCollator;
+        const cmpText = (x, y) => collator.compare(String(x ?? ''), String(y ?? ''));
+        const sizeRank = { XS: 0, S: 1, M: 2, L: 3, XL: 4 };
+        switch (key) {
+            case 'site': return cmpText(a.site, b.site);
+            case 'safetyQty': return (a.safetyQty || 0) - (b.safetyQty || 0);
+            case 'firstAllocQty': return (a.firstAllocQty || 0) - (b.firstAllocQty || 0);
+            case 'shop': return cmpText(a.shop, b.shop);
+            case 'type': return cmpText(a.typeLabel, b.typeLabel);
+            case 'storeClass': return cmpText(a.storeClass, b.storeClass);
+            case 'status': return a.status === b.status ? 0 : (a.status === 'RF' ? -1 : 1);
+            case 'region': return cmpText(a.region, b.region);
+            case 'size': return (sizeRank[a.size] ?? 99) - (sizeRank[b.size] ?? 99);
+            case 'om': return cmpText(a.om, b.om);
+            default: return 0;
+        }
+    }
+
+    // 同步表頭排序指示（▲ 升冪／▼ 降冪／⇅ 可點擊）及 aria-sort
+    ezSyncSortUI() {
+        // 首次派貨欄隱藏時，自動取消該欄排序
+        if (this.ezSortKey === 'firstAllocQty' && !this.firstAllocEnabled) {
+            this.ezSortKey = null;
+            this.ezSortDir = 'asc';
+        }
+        document.querySelectorAll('#ezPreviewTable thead .ez-sort-btn').forEach(btn => {
+            const active = Boolean(this.ezSortKey) && btn.dataset.sortKey === this.ezSortKey;
+            const isAsc = active && this.ezSortDir === 'asc';
+            const isDesc = active && this.ezSortDir === 'desc';
+            btn.classList.toggle('is-sorted', active);
+            btn.classList.toggle('asc', isAsc);
+            btn.classList.toggle('desc', isDesc);
+            const th = btn.closest('th');
+            if (th) th.setAttribute('aria-sort', active ? (isAsc ? 'ascending' : 'descending') : 'none');
+            btn.title = active
+                ? (isAsc ? '目前：升冪（點擊轉為降冪）' : '目前：降冪（點擊回復預設排序）')
+                : '點擊排序（升冪 → 降冪 → 預設）';
+        });
+    }
+
+    // 設定表格狀態篩選（all / RF / ND / ONE＝只看 Safety Qty = 1）
+    ezSetStatusFilter(status, options = {}) {
+        const allowed = ['all', 'RF', 'ND', 'ONE'];
+        this.ezStatusFilter = allowed.includes(status) ? status : 'all';
+        this.ezRenderTable();
+        this.ezSyncFilterUI();
+        if (options.scroll) {
+            const toolbar = document.getElementById('ezStatusFilterTabs')?.closest('.ez-table-toolbar');
+            if (toolbar && typeof toolbar.scrollIntoView === 'function') {
+                toolbar.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            }
+        }
+    }
+
+    // 點擊 KPI 卡：切換「只看 Safety Qty = 1」／返回全部
+    ezToggleOneQtyFilter() {
+        if (this.ezStatusFilter === 'ONE') {
+            this.ezSetStatusFilter('all');
+            return;
+        }
+        const oneCount = (this.ezRows || []).filter(r => r.safetyQty === 1).length;
+        if (oneCount === 0) {
+            this.ezShowToast('✅ 目前沒有 Safety Qty = 1 的店舖');
+            return;
+        }
+        this.ezSetStatusFilter('ONE', { scroll: true });
+    }
+
+    // 同步篩選分頁、KPI 卡啟用狀態及 Safety = 1 篩選提示
+    ezSyncFilterUI() {
+        const filter = this.ezStatusFilter || 'all';
+        const oneQtyCount = (this.ezRows || []).filter(r => r.safetyQty === 1).length;
+        document.querySelectorAll('#ezStatusFilterTabs .ez-ftab').forEach(btn => {
+            const active = (btn.dataset.status || 'all') === filter;
+            btn.classList.toggle('active', active);
+            btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+        });
+        const oneCard = document.getElementById('ezKpiOneCard');
+        if (oneCard) {
+            const active = filter === 'ONE';
+            oneCard.classList.toggle('is-active', active);
+            oneCard.setAttribute('aria-pressed', active ? 'true' : 'false');
+        }
+        const oneHint = document.getElementById('ezOneFilterHint');
+        if (oneHint) oneHint.style.display = filter === 'ONE' ? '' : 'none';
+        const kpiHint = document.getElementById('ezKpiOneHint');
+        if (kpiHint) {
+            if (filter === 'ONE') kpiHint.textContent = '✓ 篩選中｜再點取消';
+            else if (oneQtyCount > 0) kpiHint.textContent = `🔍 點擊只看這 ${oneQtyCount} 間`;
+            else kpiHint.textContent = '🔍 點擊只看 Safety = 1 店舖';
+        }
     }
 
     ezUpdateGmroiAlert(targetQty, activeCount) {
@@ -7337,8 +7703,23 @@ class SafetyStockCalculator {
         }
 
         const q = this.ezSearchText;
-        const filtered = this.ezRows.filter(r => {
-            if (this.ezStatusFilter !== 'all' && r.status !== this.ezStatusFilter) return false;
+        const statusFilter = this.ezStatusFilter || 'all';
+        // 表頭排序（未設定時保留預設順序：RF 先，再 Site Code）
+        let sortKey = this.ezSortKey;
+        if (sortKey === 'firstAllocQty' && !firstAllocEnabled) sortKey = null;
+        const sortDir = this.ezSortDir === 'desc' ? -1 : 1;
+        const sourceRows = sortKey
+            ? [...this.ezRows].sort((a, b) => {
+                const cmp = this.ezCompareRows(a, b, sortKey);
+                return cmp !== 0 ? cmp * sortDir : a.site.localeCompare(b.site);
+            })
+            : this.ezRows;
+        const filtered = sourceRows.filter(r => {
+            if (statusFilter === 'ONE') {
+                if (r.safetyQty !== 1) return false;
+            } else if (statusFilter !== 'all' && r.status !== statusFilter) {
+                return false;
+            }
             if (q) {
                 const hay = `${r.site} ${r.shop} ${r.om} ${r.region} ${r.storeClass} ${r.typeLabel} ${r.status}`.toLowerCase();
                 if (!hay.includes(q)) return false;
@@ -7347,7 +7728,13 @@ class SafetyStockCalculator {
         });
 
         if (filtered.length === 0) {
-            tbody.innerHTML = `<tr><td colspan="${colSpan}" class="ez-empty-cell">沒有符合條件的店舖</td></tr>`;
+            let emptyMsg = '沒有符合條件的店舖';
+            if (statusFilter === 'ONE') {
+                emptyMsg = q
+                    ? '沒有符合搜尋條件的 Safety Qty = 1 店舖'
+                    : '🎉 目前沒有 Safety Qty = 1 的店舖，全部已調整好！';
+            }
+            tbody.innerHTML = `<tr><td colspan="${colSpan}" class="ez-empty-cell">${emptyMsg}</td></tr>`;
             return;
         }
 
@@ -7370,7 +7757,7 @@ class SafetyStockCalculator {
                 <td class="ez-cell-mono">${skuDisplay}</td>
                 <td class="ez-cell-mono">${escapeHtml(r.site)}</td>
                 <td class="ez-cell-qty">
-                    <input type="number" min="0" step="1" class="ez-qty-input ${r.hasManual ? 'is-manual' : ''}" data-site="${escapeHtml(r.site)}" value="${r.safetyQty}" aria-label="${escapeHtml(r.site)} Safety Qty">
+                    <input type="number" min="0" step="1" class="ez-qty-input ${r.hasManual ? 'is-manual' : ''}${r.safetyQty === 1 ? ' is-one' : ''}" data-site="${escapeHtml(r.site)}" value="${r.safetyQty}" aria-label="${escapeHtml(r.site)} Safety Qty">
                 </td>
                 ${firstAllocCell}
                 <td>${escapeHtml(r.shop)}${saleIcon}${specialIcon}</td>
@@ -7766,11 +8153,919 @@ class SafetyStockCalculator {
     }
 }
 
+// ==========================================================================
+// 多 SKU 暫存清單（多個 SKU 各自儲存不派店舖／配貨偏重／手動改值，一次過匯出 Excel）
+// ==========================================================================
+/* ==========================================================================
+   多 SKU 暫存清單
+   - 介面完全沿用「簡易計算」頁（不派店舖、配貨偏重、手動改值、表格…）
+   - 每個暫存 = 一個 SKU 快照：SKU / Target Qty / 日數 / 不派店舖 / 配貨偏重 / 手動改值
+   - 載入快照只還原該 SKU 的設定；其他暫存不受影響
+   - 多 SKU Excel：剪貼清單（沿用單 SKU 欄位）、SKU 摘要、OM彙總、首次派貨（如開啟）
+   ========================================================================== */
+(function () {
+    'use strict';
+
+    var STORAGE_KEY = 'safetyStock_multiSku_v1';
+    var state = { staged: [], editingId: null };
+    var calc = null;
+    var storeMap = {};
+    var _panelRaf = null;
+
+    // ---------------- 小工具 ----------------
+    function el(id) { return document.getElementById(id); }
+    function esc(v) {
+        return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) {
+            return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+        });
+    }
+    function fmt(n) { return Number(n || 0).toLocaleString('en-US'); }
+    var _idc = 0;
+    function uid() { _idc++; return 's' + Date.now().toString(36) + _idc.toString(36); }
+    function toast(msg) { if (calc && typeof calc.ezShowToast === 'function') calc.ezShowToast(msg); }
+    function dateStr() {
+        var d = new Date();
+        return String(d.getFullYear()) + String(d.getMonth() + 1).padStart(2, '0') + String(d.getDate()).padStart(2, '0');
+    }
+    function hkNowStr() {
+        try {
+            return new Intl.DateTimeFormat('zh-TW', {
+                timeZone: 'Asia/Hong_Kong', year: 'numeric', month: '2-digit', day: '2-digit',
+                hour: '2-digit', minute: '2-digit', second: '2-digit'
+            }).format(new Date());
+        } catch (e) { return new Date().toLocaleString(); }
+    }
+
+    // ---------------- 首次派貨（全頁共用設定，同單 SKU 行為） ----------------
+    function faEnabled() { return Boolean(calc.firstAllocEnabled); }
+    function faPct() { return calc.firstAllocPct || 150; }
+    function faQty(safetyQty) {
+        if (!faEnabled()) return 0;
+        var ss = Number(safetyQty) || 0;
+        if (ss <= 0) return 0;
+        return Math.round(ss * faPct() / 100);
+    }
+
+    // ---------------- 讀取當前表單設定（完整） ----------------
+    function readCurrentConfig() {
+        return {
+            sku: String(calc.ezSku || '').trim(),
+            targetQty: Math.max(0, Number(calc.ezTargetQty) || 0),
+            days: Math.min(90, Math.max(1, Math.round(Number(calc.ezDays) || 7))),
+            excluded: Array.from(calc.ezExcludedSites || []),
+            bias: {
+                region: Array.from((calc.ezBias && calc.ezBias.region) || []),
+                class: Array.from((calc.ezBias && calc.ezBias.class) || []),
+                type: Array.from((calc.ezBias && calc.ezBias.type) || []),
+                size: Array.from((calc.ezBias && calc.ezBias.size) || []),
+                strength: Number(calc.ezBias && calc.ezBias.strength) || 1.4
+            },
+            manual: Object.assign({}, calc.ezManualOverrides || {})
+        };
+    }
+
+    function rowsFromCalc() {
+        return (calc.ezRows || []).map(function (r) {
+            return {
+                site: r.site, shop: r.shop, typeLabel: r.typeLabel, storeClass: r.storeClass,
+                status: r.status === 'RF' ? 'RF' : 'ND', region: r.region, size: r.size,
+                om: r.om || '', safetyQty: Math.max(0, Number(r.safetyQty) || 0), note: r.note || ''
+            };
+        });
+    }
+
+    function cloneBias(b) {
+        b = b || {};
+        return {
+            region: (b.region || []).slice(),
+            class: (b.class || []).slice(),
+            type: (b.type || []).slice(),
+            size: (b.size || []).slice(),
+            strength: [1.4, 1.75].indexOf(Number(b.strength)) >= 0 ? Number(b.strength) : 1.4
+        };
+    }
+
+    /** 用當前表單狀態（不重新計算）建立快照 */
+    function snapshotFromCalc(cfg) {
+        cfg = cfg || readCurrentConfig();
+        return {
+            id: uid(),
+            sku: cfg.sku || '',
+            targetQty: Number(cfg.targetQty) || 0,
+            days: Number(cfg.days) || 7,
+            excluded: (cfg.excluded || []).slice(),
+            bias: cloneBias(cfg.bias),
+            manual: Object.assign({}, cfg.manual || {}),
+            rows: rowsFromCalc(),
+            savedAt: Date.now()
+        };
+    }
+
+    // ---------------- 把設定套入正式計算器（含完整 UI 還原） ----------------
+    function applyConfig(cfg) {
+        cfg = cfg || {};
+        calc.ezSku = cfg.sku || '';
+        calc.ezTargetQty = Math.max(0, Number(cfg.targetQty) || 0);
+        calc.ezDays = Math.min(90, Math.max(1, Math.round(Number(cfg.days) || 7)));
+        calc.ezExcludedSites = new Set(cfg.excluded || []);
+        var b = cfg.bias || {};
+        calc.ezBias = {
+            region: new Set(b.region || []),
+            class: new Set(b.class || []),
+            type: new Set(b.type || []),
+            size: new Set(b.size || []),
+            strength: [1.4, 1.75].indexOf(Number(b.strength)) >= 0 ? Number(b.strength) : 1.4
+        };
+        calc.ezManualOverrides = Object.assign({}, cfg.manual || {});
+        calc.ezStatusFilter = 'all';
+        calc.ezSearchText = '';
+        calc.ezSortKey = null;
+        calc.ezSortDir = 'asc';
+        ['ezExcludeInput', 'ezPickerFilter', 'ezTableSearch'].forEach(function (id) {
+            var e = el(id);
+            if (e) e.value = '';
+        });
+        var ac = el('ezAutocompleteList');
+        if (ac) ac.style.display = 'none';
+
+        calc.ezSaveState();
+        calc.ezSyncInputsToUI();     // SKU / Target Qty / 日數 / 偏重按鈕 / 首次派貨控制
+        calc.ezRenderExcludedUI();   // 不派 chips、快捷鍵 active、點選名單
+        calc.ezSyncFilterUI();
+        calc.ezSyncSortUI();
+        calc.ezRecalculate();        // 表格、KPI、佔比預覽
+    }
+
+    /** 加入暫存後清空表單（保留日數／不派／偏重方便下一個 SKU，清走手動改值免污染） */
+    function clearCurrentFormKeepSettings() {
+        calc.ezSku = '';
+        calc.ezTargetQty = 0;
+        calc.ezManualOverrides = {};
+        calc.ezStatusFilter = 'all';
+        calc.ezSearchText = '';
+        calc.ezSortKey = null;
+        calc.ezSortDir = 'asc';
+        var s = el('ezTableSearch');
+        if (s) s.value = '';
+        calc.ezSaveState();
+        calc.ezSyncInputsToUI();
+        calc.ezSyncFilterUI();
+        calc.ezSyncSortUI();
+        calc.ezRecalculate();
+    }
+
+    // ---------------- 快照衍生數據 ----------------
+    function targetTotalOf(snap) {
+        return snap.targetQty > 0 ? Math.round((snap.targetQty / 30) * snap.days) : 0;
+    }
+    function statsOfSnap(snap) {
+        var actual = 0, rf = 0, nd = 0, one = 0;
+        (snap.rows || []).forEach(function (r) {
+            actual += Number(r.safetyQty) || 0;
+            if (r.status === 'RF') rf++; else nd++;
+            if (r.safetyQty === 1) one++;
+        });
+        return { targetTotal: targetTotalOf(snap), actual: actual, rf: rf, nd: nd, one: one };
+    }
+    function faTotalOfSnap(snap) {
+        if (!faEnabled()) return 0;
+        var t = 0;
+        (snap.rows || []).forEach(function (r) { t += faQty(r.safetyQty); });
+        return t;
+    }
+    function excludedText(list) {
+        var arr = Array.isArray(list) ? list : [];
+        if (!arr.length) return '全派 ' + calc.stores.length + ' 間';
+        return '不派 ' + arr.length + ' 間';
+    }
+    function excludedTitle(list) {
+        if (!list || !list.length) return '預設全部照派';
+        return list.slice().sort().map(function (site) {
+            var st = storeMap[site];
+            return site + (st ? ' ' + st.Shop : '');
+        }).join('、');
+    }
+    function biasIsDefault(b) {
+        b = b || {};
+        return !(b.region && b.region.length) && !(b.class && b.class.length) && !(b.type && b.type.length) && !(b.size && b.size.length);
+    }
+    function biasText(b) {
+        b = b || {};
+        if (biasIsDefault(b)) return '標準（均衡）';
+        var parts = [];
+        if (b.region && b.region.length) parts.push('區域 ' + b.region.join('/'));
+        if (b.class && b.class.length) parts.push(b.class.join('/') + ' 級');
+        if (b.type && b.type.length) parts.push('客源 ' + b.type.join('/'));
+        if (b.size && b.size.length) parts.push('面積 ' + b.size.join('/'));
+        return parts.join('、') + ' +' + Math.round(((Number(b.strength) || 1.4) - 1) * 100) + '%';
+    }
+    function manualTitle(manual) {
+        var keys = Object.keys(manual || {}).sort();
+        if (!keys.length) return '';
+        return keys.map(function (site) { return site + ' = ' + manual[site]; }).join('、');
+    }
+
+    // ---------------- 匯出清單（暫存 ＋ 當前表單） ----------------
+    function currentDraftSnap() {
+        var cfg = readCurrentConfig();
+        if (!(cfg.targetQty > 0)) return null;
+        return {
+            id: '__current__', sku: cfg.sku, targetQty: cfg.targetQty, days: cfg.days,
+            excluded: cfg.excluded, bias: cfg.bias, manual: cfg.manual, rows: rowsFromCalc()
+        };
+    }
+    function getExportDrafts() {
+        var cur = currentDraftSnap();
+        var editingIdx = state.editingId ? findIdx(state.editingId) : -1;
+        var list = state.staged.map(function (s, i) {
+            if (cur && i === editingIdx) {
+                // 編輯中：以當前表單（即時修改值）取代該筆暫存快照，
+                // 避免同一 SKU 同時以「暫存」及「當前表單」重複出現在匯出／複製清單
+                var live = Object.assign({}, cur, { id: s.id });
+                return { source: 'staged', snap: live, stats: statsOfSnap(live) };
+            }
+            return { source: 'staged', snap: s, stats: statsOfSnap(s) };
+        });
+        if (cur && editingIdx < 0) list.push({ source: 'current', snap: cur, stats: statsOfSnap(cur) });
+        return list;
+    }
+
+    // ---------------- 儲存 ----------------
+    function saveStored() {
+        try { localStorage.setItem(STORAGE_KEY, JSON.stringify({ v: 1, staged: state.staged })); } catch (e) {}
+    }
+    function loadStored() {
+        try {
+            var raw = localStorage.getItem(STORAGE_KEY);
+            if (!raw) return null;
+            var d = JSON.parse(raw);
+            return d && typeof d === 'object' ? d : null;
+        } catch (e) { return null; }
+    }
+    function validateSnap(s) {
+        if (!s || typeof s !== 'object') return null;
+        var valid = {};
+        calc.stores.forEach(function (st) { valid[st.Site] = true; });
+        var q = Number(s.targetQty);
+        if (!(isFinite(q) && q > 0)) return null;
+        if (!Array.isArray(s.rows) || !s.rows.length) return null;
+        var snap = {
+            id: String(s.id || uid()),
+            sku: String(s.sku || ''),
+            targetQty: Math.round(q),
+            days: Math.min(90, Math.max(1, Math.round(Number(s.days) || 7))),
+            excluded: Array.isArray(s.excluded) ? s.excluded.filter(function (x) { return valid[x]; }) : [],
+            bias: cloneBias(s.bias),
+            manual: {},
+            rows: [],
+            savedAt: Number(s.savedAt) || Date.now()
+        };
+        if (s.bias && typeof s.bias === 'object') {
+            snap.bias.region = Array.isArray(s.bias.region) ? s.bias.region.filter(function (v) { return v === 'HK' || v === 'MO'; }) : [];
+            snap.bias.class = Array.isArray(s.bias.class) ? s.bias.class.filter(function (v) { return ['A', 'B', 'C', 'D'].indexOf(v) >= 0; }) : [];
+            snap.bias.type = Array.isArray(s.bias.type) ? s.bias.type.filter(function (v) { return ['T', 'M', 'L'].indexOf(v) >= 0; }) : [];
+            snap.bias.size = Array.isArray(s.bias.size) ? s.bias.size.filter(function (v) { return ['XL', 'L', 'M', 'S', 'XS'].indexOf(v) >= 0; }) : [];
+        }
+        if (s.manual && typeof s.manual === 'object') {
+            Object.keys(s.manual).forEach(function (site) {
+                if (!valid[site]) return;
+                var v = Number(s.manual[site]);
+                if (isFinite(v) && v >= 0) snap.manual[site] = Math.round(v);
+            });
+        }
+        snap.rows = s.rows.filter(function (r) { return r && valid[r.site]; }).map(function (r) {
+            return {
+                site: String(r.site), shop: String(r.shop || ''), typeLabel: String(r.typeLabel || ''),
+                storeClass: String(r.storeClass || ''), status: r.status === 'RF' ? 'RF' : 'ND',
+                region: String(r.region || ''), size: String(r.size || ''), om: String(r.om || ''),
+                safetyQty: Math.max(0, Math.round(Number(r.safetyQty) || 0)), note: String(r.note || '')
+            };
+        });
+        if (!snap.rows.length) return null;
+        return snap;
+    }
+
+    // ---------------- 動作 ----------------
+    function findIdx(id) {
+        for (var i = 0; i < state.staged.length; i++) if (state.staged[i].id === id) return i;
+        return -1;
+    }
+
+    function onAddOrUpdate() {
+        var cfg = readCurrentConfig();
+        if (!cfg.sku) {
+            toast('⚠️ 請先輸入 SKU 編號（暫存清單靠佢識別）');
+            var skuEl = el('ezSkuInput');
+            if (skuEl) skuEl.focus();
+            return;
+        }
+        if (!(cfg.targetQty > 0)) {
+            toast('⚠️ 請先輸入大於 0 的 Target Qty（月銷售目標）');
+            var qtyEl = el('ezTargetQty');
+            if (qtyEl) qtyEl.focus();
+            return;
+        }
+        var snap = snapshotFromCalc(cfg);
+        if (state.editingId) {
+            var i = findIdx(state.editingId);
+            if (i >= 0) {
+                snap.id = state.staged[i].id;
+                state.staged[i] = snap;
+                toast('💾 已更新暫存 #' + (i + 1) + '（SKU ' + cfg.sku + '）');
+            }
+            state.editingId = null;
+        } else {
+            var dup = -1;
+            for (var k = 0; k < state.staged.length; k++) {
+                if (state.staged[k].sku && state.staged[k].sku.toLowerCase() === cfg.sku.toLowerCase()) { dup = k; break; }
+            }
+            if (dup >= 0) {
+                snap.id = state.staged[dup].id;
+                state.staged[dup] = snap;
+                toast('♻️ SKU ' + cfg.sku + ' 已在暫存清單，已覆蓋更新（同一 SKU 只保留一筆）');
+            } else {
+                state.staged.push(snap);
+                toast('✅ 已加入暫存清單（第 ' + state.staged.length + ' 個 SKU）；表單已清空，可繼續輸入下一個 SKU');
+            }
+        }
+        clearCurrentFormKeepSettings();
+        saveStored();
+        renderPanel();
+        var f = el('ezSkuInput');
+        if (f) f.focus();
+    }
+
+    function onLoad(id) {
+        var i = findIdx(id);
+        if (i < 0) return;
+        var snap = state.staged[i];
+        state.editingId = snap.id;
+        applyConfig(snap);
+        saveStored();
+        renderPanel();
+        try {
+            var wrap = document.querySelector('#tab-easy .ez-wrapper');
+            if (wrap) wrap.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        } catch (e) {}
+        toast('📂 已載入暫存 #' + (i + 1) + '（SKU ' + snap.sku + '）— 不派店舖／配貨偏重／手動改值已還原；改完撳「💾 更新暫存」');
+    }
+
+    function onCancelEdit() {
+        if (!state.editingId) return;
+        state.editingId = null;
+        saveStored();
+        renderPanel();
+        toast('✖ 已取消編輯（表單數值保留，可繼續修改或再加入暫存）');
+    }
+
+    function onDelete(id) {
+        var i = findIdx(id);
+        if (i < 0) return;
+        var sku = state.staged[i].sku;
+        state.staged.splice(i, 1);
+        if (state.editingId === id) state.editingId = null;
+        saveStored();
+        renderPanel();
+        toast('🗑 已刪除暫存 SKU ' + sku);
+    }
+
+    function onMove(id, dir) {
+        var i = findIdx(id);
+        if (i < 0) return;
+        var j = i + dir;
+        if (j < 0 || j >= state.staged.length) return;
+        var tmp = state.staged[i];
+        state.staged[i] = state.staged[j];
+        state.staged[j] = tmp;
+        saveStored();
+        renderPanel();
+    }
+
+    function onClear() {
+        state.staged = [];
+        state.editingId = null;
+        saveStored();
+        renderPanel();
+        toast('🧹 已清空暫存清單（表單唔受影響）');
+    }
+
+    // ---------------- 示範資料 ----------------
+    function buildSampleSnapshots() {
+        var moSites = calc.stores.filter(function (s) { return s.Regional === 'MO'; }).map(function (s) { return s.Site; });
+        var saleBorder = calc.stores.filter(function (s) {
+            return Boolean(getSaleStoreNote(s.Site)) || isBorderStore(s.Site);
+        }).map(function (s) { return s.Site; });
+        var cfgs = [
+            {
+                sku: '109876502001', targetQty: 500, days: 7,
+                excluded: [], bias: { region: [], class: [], type: [], size: [], strength: 1.4 }, manual: {}
+            },
+            {
+                sku: '208765431002', targetQty: 1200, days: 14,
+                excluded: moSites, bias: { region: [], class: ['A'], type: ['T'], size: [], strength: 1.4 }, manual: {}
+            },
+            {
+                sku: '309876543003', targetQty: 300, days: 5,
+                excluded: saleBorder, bias: { region: [], class: ['C'], type: [], size: [], strength: 1.75 },
+                manual: { HA19: 3, HA33: 2 }
+            }
+        ];
+        return cfgs.map(function (cfg) {
+            applyConfig(cfg);
+            var snap = snapshotFromCalc(cfg);
+            snap.id = 'seed_' + cfg.sku;
+            return snap;
+        });
+    }
+    var SAMPLE_FORM_CFG = {
+        sku: '409876504004', targetQty: 800, days: 7,
+        excluded: [], bias: { region: [], class: [], type: [], size: [], strength: 1.4 }, manual: {}
+    };
+
+    function onLoadSamples() {
+        var before = readCurrentConfig();
+        state.staged = buildSampleSnapshots();
+        state.editingId = null;
+        // 只在表單空白時才填入示範 SKU；已有輸入則原樣還原，避免覆蓋用家資料
+        if (!before.sku && !(before.targetQty > 0)) {
+            applyConfig(SAMPLE_FORM_CFG);
+        } else {
+            applyConfig(before);
+        }
+        saveStored();
+        renderPanel();
+        toast('↺ 已載入示範資料（3 個暫存 SKU）');
+    }
+
+    // ---------------- 複製全部 SKU 剪貼欄 ----------------
+    function onCopyAll() {
+        var drafts = getExportDrafts();
+        var lines = [];
+        drafts.forEach(function (d) {
+            d.snap.rows.forEach(function (r) {
+                if (r.status === 'RF') lines.push((d.snap.sku || '') + '\t' + r.site + '\t' + r.safetyQty);
+            });
+        });
+        if (!lines.length) { toast('目前未有 RF 店舖可複製，請先輸入 Target Qty。'); return; }
+        var text = lines.join('\n');
+        var onOk = function () {
+            toast('📋 已複製 ' + fmt(lines.length) + ' 行（' + drafts.length + ' 個 SKU：SKU／Site Code／Safety Qty）');
+        };
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(text).then(onOk).catch(function () { calc.ezFallbackCopy(text, onOk); });
+        } else {
+            calc.ezFallbackCopy(text, onOk);
+        }
+    }
+
+    // ---------------- 多 SKU Excel ----------------
+    function buildSheets(drafts) {
+        var faOn = faEnabled();
+        var pct = faPct();
+        var hkTime = hkNowStr();
+        var sheets = [];
+
+        // ① Safety Stock 剪貼清單（欄位順序同單 SKU 匯出一致）
+        var mainHeader = ['SKU', 'Site Code', 'Safety Qty'];
+        if (faOn) mainHeader.push('首次派貨 Qty');
+        mainHeader.push('店舖名稱', '類別', 'Class', 'RF/ND', '區域', '面積', 'OM', '備註');
+        var mainRows = [];
+        drafts.forEach(function (d) {
+            d.snap.rows.forEach(function (r) {
+                var row = [d.snap.sku || '', r.site, r.safetyQty];
+                if (faOn) row.push(faQty(r.safetyQty));
+                row.push(r.shop, r.typeLabel, r.storeClass, r.status, r.region, r.size, r.om, r.note || '');
+                mainRows.push(row);
+            });
+        });
+        sheets.push({
+            name: 'Safety Stock 剪貼清單',
+            aoa: [mainHeader].concat(mainRows),
+            cols: (faOn ? [16, 11, 12, 14, 16, 11, 8, 9, 7, 7, 10, 42] : [16, 11, 12, 16, 11, 8, 9, 7, 7, 10, 18]).map(function (w) { return { wch: w }; })
+        });
+
+        // ② SKU 摘要（新增）
+        var sumHeader = ['#', 'SKU', '月銷售目標 (Target Qty)', 'Safety Stock 日數', '目標總 Safety', '實際總 Safety'];
+        if (faOn) sumHeader.push('首次派貨總數');
+        sumHeader.push('不派店舖', '配貨偏重設定', '手動改值店數', 'RF 店舖數', 'ND 店舖數', 'Safety = 1 店舖數', '來源');
+        var tot = { qty: 0, target: 0, actual: 0, fa: 0, rf: 0, nd: 0, one: 0 };
+        var sumRows = drafts.map(function (d, i) {
+            var s = d.snap, st = d.stats;
+            var faTotal = faTotalOfSnap(s);
+            var row = [i + 1, s.sku || '（未填 SKU）', s.targetQty, s.days + ' 日', st.targetTotal, st.actual];
+            if (faOn) row.push(faTotal);
+            row.push(
+                s.excluded.length ? ('不派 ' + s.excluded.length + ' 間（' + s.excluded.slice().sort().join(', ') + '）') : ('全派 ' + calc.stores.length + ' 間'),
+                biasText(s.bias),
+                Object.keys(s.manual || {}).length || 0,
+                st.rf, st.nd, st.one,
+                d.source === 'current' ? '當前表單（匯出時自動納入）' : '已暫存'
+            );
+            tot.qty += s.targetQty; tot.target += st.targetTotal; tot.actual += st.actual;
+            tot.fa += faTotal; tot.rf += st.rf; tot.nd += st.nd; tot.one += st.one;
+            return row;
+        });
+        var sumTotal = ['合計', '共 ' + drafts.length + ' 個 SKU', tot.qty, '', tot.target, tot.actual];
+        if (faOn) sumTotal.push(tot.fa);
+        sumTotal.push('', '', '', tot.rf, tot.nd, tot.one, '');
+        var summaryAoa = [
+            ['New SKU Safety Stock — 多 SKU 計算摘要'],
+            ['⚠️ 重要提示：此工具僅協助計算，並非直接申請！Buyer 更改 Safety Stock 必須於 X:/to RP team 填寫並提交申請表。'],
+            [],
+            sumHeader
+        ].concat(sumRows, [sumTotal, [], ['生成時間 (HK)', hkTime],
+            ['首次派貨模式', faOn ? ('開啟（Safety Qty × ' + pct + '%，逐店四捨五入）；首次派貨需由 Buyer 自行開 STO / PO') : '未開啟']
+        ]);
+        var sumCols = [{ wch: 5 }, { wch: 16 }, { wch: 17 }, { wch: 12 }, { wch: 12 }, { wch: 12 }];
+        if (faOn) sumCols.push({ wch: 13 });
+        sumCols.push({ wch: 42 }, { wch: 26 }, { wch: 12 }, { wch: 10 }, { wch: 10 }, { wch: 15 }, { wch: 24 });
+        sheets.push({ name: 'SKU 摘要', aoa: summaryAoa, cols: sumCols, headerIndex: 3 });
+
+        // ③ OM彙總（跨 SKU 對照）
+        var omNames = [], seen = {};
+        calc.stores.forEach(function (s) {
+            var om = String(s.OM || '').trim() || '未分配';
+            if (!seen[om]) { seen[om] = true; omNames.push(om); }
+        });
+        var omData = omNames.map(function (om) {
+            return { om: om, per: drafts.map(function () { return 0; }), total: 0 };
+        });
+        var omIdx = {};
+        omData.forEach(function (o, i) { omIdx[o.om] = i; });
+        drafts.forEach(function (d, di) {
+            d.snap.rows.forEach(function (r) {
+                var om = String(r.om || '').trim() || '未分配';
+                if (omIdx[om] === undefined) return;
+                omData[omIdx[om]].per[di] += r.safetyQty;
+                omData[omIdx[om]].total += r.safetyQty;
+            });
+        });
+        omData.sort(function (a, b) { return b.total - a.total || a.om.localeCompare(b.om); });
+        var grand = 0;
+        omData.forEach(function (o) { grand += o.total; });
+        var omHeader = ['營運經理 (OM)'];
+        drafts.forEach(function (d) { omHeader.push((d.snap.sku || '（未填 SKU）') + ' Safety Qty'); });
+        omHeader.push('全部 SKU 合計', '佔比');
+        var omRows = omData.map(function (o) {
+            var row = [o.om];
+            o.per.forEach(function (v) { row.push(v); });
+            row.push(o.total, grand > 0 ? (o.total / grand * 100).toFixed(1) + '%' : '0%');
+            return row;
+        });
+        var omColSums = drafts.map(function (_, di) {
+            var sum = 0;
+            omData.forEach(function (o) { sum += o.per[di]; });
+            return sum;
+        });
+        omRows.push(['合計'].concat(omColSums, [grand, '100%']));
+        var omCols = [{ wch: 16 }];
+        drafts.forEach(function () { omCols.push({ wch: 16 }); });
+        omCols.push({ wch: 16 }, { wch: 9 });
+        sheets.push({ name: 'OM彙總', aoa: [omHeader].concat(omRows), cols: omCols });
+
+        // ④ 首次派貨（僅開啟時）
+        if (faOn) {
+            var faHeader = ['SKU', 'Site Code', '首次派貨 Qty', 'Safety Qty', '比例', '店舖名稱', '區域', 'OM', '備註'];
+            var faRows = [], sumFa = 0, sumSafety = 0;
+            drafts.forEach(function (d) {
+                d.snap.rows.forEach(function (r) {
+                    var q = faQty(r.safetyQty);
+                    if (q > 0) {
+                        faRows.push([d.snap.sku || '', r.site, q, r.safetyQty, pct + '%', r.shop, r.region, r.om, 'Buyer 自行開 STO / PO']);
+                        sumFa += q;
+                        sumSafety += r.safetyQty;
+                    }
+                });
+            });
+            sheets.push({
+                name: '首次派貨 (需自行開STO-PO)',
+                aoa: [faHeader].concat(faRows, [[], ['合計', '', sumFa, sumSafety, '', '', '', '', '⚠️ 首次派貨僅供計算參考，需由 Buyer 自行開 STO / PO']]),
+                cols: [{ wch: 16 }, { wch: 11 }, { wch: 14 }, { wch: 10 }, { wch: 7 }, { wch: 16 }, { wch: 7 }, { wch: 10 }, { wch: 42 }]
+            });
+        }
+        return sheets;
+    }
+
+    function exportMultiCsvFallback(drafts) {
+        var faOn = faEnabled();
+        var header = ['SKU', 'Site Code', 'Safety Qty'];
+        if (faOn) header.push('首次派貨 Qty');
+        header.push('店舖名稱', '類別', 'Class', 'RF/ND', '區域', '面積', 'OM', '備註');
+        var esc = function (v) { return '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"'; };
+        var lines = [header.map(esc).join(',')];
+        drafts.forEach(function (d) {
+            d.snap.rows.forEach(function (r) {
+                var row = [d.snap.sku || '', r.site, r.safetyQty];
+                if (faOn) row.push(faQty(r.safetyQty));
+                row.push(r.shop, r.typeLabel, r.storeClass, r.status, r.region, r.size, r.om, r.note || '');
+                lines.push(row.map(esc).join(','));
+            });
+        });
+        var csv = '\uFEFF' + lines.join('\r\n');
+        var fileName = 'SafetyStock_MultiSKU_' + drafts.length + 'SKU_' + (faOn ? 'FirstAlloc' + faPct() + '_' : '') + dateStr() + '.csv';
+        if (calc && typeof calc.downloadBlob === 'function') {
+            calc.downloadBlob(new Blob([csv], { type: 'text/csv;charset=utf-8;' }), fileName);
+            toast('✅ SheetJS 未載入，已改用 CSV 匯出：' + fileName + '（' + drafts.length + ' 個 SKU）');
+        } else {
+            alert('SheetJS 未載入（CDN 失敗），未能產生 .xlsx，亦無法下載檔案。');
+        }
+    }
+
+    function exportMultiExcel(drafts) {
+        drafts = drafts && drafts.length ? drafts : getExportDrafts();
+        if (!drafts.length) { toast('未有可匯出的 SKU'); return; }
+        if (typeof XLSX === 'undefined') {
+            exportMultiCsvFallback(drafts);
+            return;
+        }
+        var wb = XLSX.utils.book_new();
+        buildSheets(drafts).forEach(function (sh) {
+            var ws = XLSX.utils.aoa_to_sheet(sh.aoa);
+            if (sh.cols) ws['!cols'] = sh.cols;
+            XLSX.utils.book_append_sheet(wb, ws, sh.name);
+        });
+        var faOn = faEnabled();
+        var fileName = 'SafetyStock_MultiSKU_' + drafts.length + 'SKU_' + (faOn ? 'FirstAlloc' + faPct() + '_' : '') + dateStr() + '.xlsx';
+        XLSX.writeFile(wb, fileName);
+        toast('✅ 已匯出多 SKU Excel：' + fileName + '（' + drafts.length + ' 個 SKU）');
+    }
+
+    function onExport() {
+        var drafts = getExportDrafts();
+        if (!drafts.length) { toast('未有可匯出的 SKU'); return; }
+        // 沿用現有單 SKU 嘅合規提示視窗
+        if (typeof calc.confirmAndRunExport === 'function') {
+            calc.confirmAndRunExport(function () { exportMultiExcel(drafts); }, { showFirstAlloc: faEnabled() });
+        } else {
+            exportMultiExcel(drafts);
+        }
+    }
+
+    // ---------------- 面板渲染 ----------------
+    function schedulePanelRender() {
+        if (_panelRaf) return;
+        _panelRaf = requestAnimationFrame(function () {
+            _panelRaf = null;
+            try { renderPanel(); } catch (err) { console.warn('[multi-sku] render error', err); }
+        });
+    }
+
+    function renderPanel() {
+        var panel = el('emPanel');
+        if (!panel || !calc) return;
+
+        var drafts = getExportDrafts();
+        var stagedDrafts = drafts.filter(function (d) { return d.source === 'staged'; });
+        var cur = null;
+        drafts.forEach(function (d) { if (d.source === 'current') cur = d; });
+
+        var faOn = faEnabled();
+        var pct = faPct();
+        var n = state.staged.length;
+
+        var editingIdx = state.editingId ? findIdx(state.editingId) : -1;
+        if (state.editingId && editingIdx < 0) {
+            state.editingId = null;
+            editingIdx = -1;
+        }
+        // 如果表單已被清空／重設，自動退出編輯狀態（編輯中 getExportDrafts 會把當前表單併入暫存列，故直接檢查表單快照）
+        if (editingIdx >= 0 && !currentDraftSnap()) {
+            state.editingId = null;
+            editingIdx = -1;
+        }
+
+        var t = { qty: 0, target: 0, actual: 0, fa: 0, rf: 0, nd: 0 };
+        stagedDrafts.forEach(function (d) {
+            var s = d.stats, sn = d.snap;
+            t.qty += sn.targetQty; t.target += s.targetTotal; t.actual += s.actual;
+            t.rf += s.rf; t.nd += s.nd; t.fa += faTotalOfSnap(sn);
+        });
+
+        var h = '';
+        h += '<div class="em-head">' +
+            '<div class="em-head-left">' +
+                '<span class="em-badge">🗂</span>' +
+                '<div>' +
+                    '<div class="em-title">多 SKU 暫存清單 <span class="em-count">' + n + '</span>' +
+                        (editingIdx >= 0 ? '<span class="em-editing-tag">✏️ 編輯中 #' + (editingIdx + 1) + '</span>' : '') +
+                    '</div>' +
+                    '<div class="em-sub">每個暫存 = 一個 SKU 快照：<strong>SKU、Target Qty、日數、不派店舖、配貨偏重、手動改值</strong>全部各自儲存。「載入」只還原該 SKU 嘅設定，<strong>其他暫存唔受影響</strong>；上面步驟 1–4 介面同單 SKU 完全一樣，只係多咗呢層暫存。</div>' +
+                '</div>' +
+            '</div>' +
+            (n > 0
+                ? '<div class="em-head-actions">' +
+                      '<button type="button" class="btn btn-secondary btn-sm" data-em-act="clear" title="清空全部暫存（不影響上方表單）">🧹 清空暫存</button>' +
+                  '</div>'
+                : '') +
+        '</div>';
+
+        if (editingIdx >= 0) {
+            h += '<div class="em-editing-banner">' +
+                '<span>✏️ 正在編輯暫存 <strong>#' + (editingIdx + 1) + ' · SKU ' + esc(state.staged[editingIdx].sku) + '</strong> — 上面步驟 1–4 已還原呢個 SKU 嘅「不派店舖／配貨偏重／手動改值」；改完後撳上方「💾 更新暫存 #' + (editingIdx + 1) + '」或 <button type="button" class="em-link-btn" data-em-act="cancel-edit">取消編輯</button></span>' +
+            '</div>';
+        }
+
+        h += '<div class="em-pills">';
+        h += '<span class="em-pill">🗂 已暫存 ' + n + ' 個 SKU</span>';
+        if (cur) h += '<span class="em-pill em-pill-amber">✏️ 當前表單 1 個（未暫存，匯出時自動納入）</span>';
+        h += '<span class="em-pill em-pill-gray">月銷目標合計 ' + fmt(t.qty) + ' 件</span>';
+        h += '<span class="em-pill em-pill-green">Safety 合計 ' + fmt(t.actual) + ' 件（目標 ' + fmt(t.target) + '）</span>';
+        if (faOn) h += '<span class="em-pill em-pill-amber">🚚 首次派貨合計 ' + fmt(t.fa) + ' 件（' + pct + '%）</span>';
+        h += '</div>';
+
+        if (n === 0) {
+            h += '<div class="em-empty">' +
+                '<div class="em-empty-icon">🗂</div>' +
+                '<p class="em-empty-title">暫存清單暫時係空</p>' +
+                '<p class="em-empty-sub">在上面照舊計完一個 SKU（包括不派店舖／配貨偏重／表格手動改值），然後撳「➕ 加入暫存清單（多 SKU）」，就可以繼續輸入下一個 SKU；全部加完再一次過匯出 Excel。</p>' +
+                '<button type="button" class="btn btn-secondary btn-sm" data-em-act="samples">↺ 載入示範資料</button>' +
+            '</div>';
+        } else {
+            h += '<div class="em-table-wrap"><table class="em-table"><thead><tr>' +
+                '<th class="em-c" style="width:34px">#</th><th>SKU 編號</th><th class="em-r">Target Qty</th><th class="em-c">日數</th>' +
+                '<th>不派店舖</th><th>配貨偏重</th><th class="em-c">手動改</th>' +
+                '<th class="em-r">目標總 Safety</th><th class="em-r">實際總 Safety</th>' + (faOn ? '<th class="em-r">首次派貨</th>' : '') +
+                '<th class="em-r">RF</th><th class="em-r">ND</th><th class="em-c" style="width:164px">操作</th>' +
+                '</tr></thead><tbody>';
+            stagedDrafts.forEach(function (d, i) {
+                var c = d.snap, s = d.stats;
+                var isEd = c.id === state.editingId;
+                var manualCount = Object.keys(c.manual || {}).length;
+                var faTotal = faTotalOfSnap(c);
+                h += '<tr class="' + (isEd ? 'em-row-editing' : '') + '">' +
+                    '<td class="em-c em-muted">' + (i + 1) + '</td>' +
+                    '<td class="em-mono em-strong">' + esc(c.sku) + (isEd ? '<span class="em-edit-flag">編輯中</span>' : '') + '</td>' +
+                    '<td class="em-r">' + fmt(c.targetQty) + '</td>' +
+                    '<td class="em-c"><span class="em-day">' + c.days + ' 日</span></td>' +
+                    '<td class="em-small"><span class="em-tag' + (c.excluded.length ? ' em-tag-warn' : '') + '" title="' + esc(excludedTitle(c.excluded)) + '">' + esc(excludedText(c.excluded)) + '</span></td>' +
+                    '<td class="em-small"><span class="em-tag' + (biasIsDefault(c.bias) ? '' : ' em-tag-blue') + '" title="' + esc(biasText(c.bias)) + '">' + esc(biasText(c.bias)) + '</span></td>' +
+                    '<td class="em-c em-small">' + (manualCount ? '<span class="em-tag em-tag-purple" title="' + esc(manualTitle(c.manual)) + '">' + manualCount + ' 店</span>' : '<span class="em-muted">—</span>') + '</td>' +
+                    '<td class="em-r">' + fmt(s.targetTotal) + '</td>' +
+                    '<td class="em-r em-strong">' + fmt(s.actual) + '</td>' +
+                    (faOn ? '<td class="em-r">' + fmt(faTotal) + '</td>' : '') +
+                    '<td class="em-r em-rf">' + s.rf + '</td>' +
+                    '<td class="em-r em-nd">' + s.nd + '</td>' +
+                    '<td class="em-c em-actions">' +
+                        '<button type="button" class="em-icon-btn" data-em-act="up" data-id="' + esc(c.id) + '" title="上移（提早匯出）"' + (i === 0 ? ' disabled' : '') + '>↑</button>' +
+                        '<button type="button" class="em-icon-btn" data-em-act="down" data-id="' + esc(c.id) + '" title="下移（延後匯出）"' + (i === n - 1 ? ' disabled' : '') + '>↓</button>' +
+                        '<button type="button" class="em-icon-btn em-text" data-em-act="load" data-id="' + esc(c.id) + '" title="把呢個 SKU 嘅全部設定載入上方表單（步驟 1–4）修改">載入</button>' +
+                        '<button type="button" class="em-icon-btn em-text em-danger" data-em-act="del" data-id="' + esc(c.id) + '" title="刪除此暫存">刪除</button>' +
+                    '</td></tr>';
+            });
+            h += '</tbody><tfoot><tr>' +
+                '<td></td><td>合計（' + n + ' 個 SKU）</td>' +
+                '<td class="em-r">' + fmt(t.qty) + '</td><td></td><td></td><td></td><td></td>' +
+                '<td class="em-r">' + fmt(t.target) + '</td><td class="em-r">' + fmt(t.actual) + '</td>' +
+                (faOn ? '<td class="em-r">' + fmt(t.fa) + '</td>' : '') +
+                '<td class="em-r">' + fmt(t.rf) + '</td><td class="em-r">' + fmt(t.nd) + '</td><td></td>' +
+            '</tr></tfoot></table></div>';
+        }
+
+        var total = drafts.length, curN = cur ? 1 : 0;
+        var totalRf = 0, totalRows = 0;
+        drafts.forEach(function (d) { totalRf += d.stats.rf; totalRows += d.snap.rows.length; });
+        h += '<div class="em-export-bar">' +
+            '<button type="button" class="btn btn-apply" data-em-act="export"' + (total === 0 ? ' disabled' : '') + '>' +
+                (total > 0
+                    ? '📊 一次過匯出 ' + total + ' 個 SKU 的 Excel' + (curN && n ? '（暫存 ' + n + ' ＋ 當前 1）' : '')
+                    : '📊 一次過匯出 Excel（未有 SKU）') +
+            '</button>' +
+            '<button type="button" class="btn btn-info" data-em-act="copy"' + (totalRf === 0 ? ' disabled' : '') + '>📋 複製全部 SKU 剪貼欄（' + total + ' SKU・' + fmt(totalRf) + ' 行 RF）</button>' +
+            '<span class="em-export-note">' + (total > 0
+                ? '會匯出 <strong>' + total + '</strong> 個 SKU、合共 <strong>' + fmt(totalRows) + '</strong> 行店舖列；工作表：<strong>Safety Stock 剪貼清單</strong>（沿用單 SKU 欄位順序）＋ <strong>SKU 摘要</strong>＋ <strong>OM彙總</strong>' + (faOn ? '＋ <strong>首次派貨</strong>' : '') + '。匯出前會先彈出跟單 SKU 一樣嘅合規提示。'
+                : '先輸入 SKU 及 Target Qty，或加入暫存清單，才可匯出。') +
+            '</span>' +
+        '</div>';
+
+        panel.innerHTML = h;
+
+        // 同步上方「加入暫存清單」按鈕
+        var addBtn = el('emAddBtn');
+        var cancelBtn = el('emCancelEditBtn');
+        if (addBtn) {
+            if (editingIdx >= 0) {
+                addBtn.textContent = '💾 更新暫存 #' + (editingIdx + 1);
+                addBtn.classList.add('em-add-update');
+                addBtn.title = '用現有表單內容（連同不派店舖／偏重／手動改值）覆蓋暫存 #' + (editingIdx + 1);
+            } else {
+                addBtn.textContent = '➕ 加入暫存清單（多 SKU）';
+                addBtn.classList.remove('em-add-update');
+                addBtn.title = '把當前 SKU 連同不派店舖／配貨偏重／手動改值加入暫存清單，然後表單清空可輸入下一個 SKU';
+            }
+        }
+        if (cancelBtn) cancelBtn.style.display = editingIdx >= 0 ? '' : 'none';
+    }
+
+    // ---------------- 事件 ----------------
+    function bindEvents() {
+        var panel = el('emPanel');
+        if (panel) {
+            panel.addEventListener('click', function (e) {
+                var btn = e.target.closest('[data-em-act]');
+                if (!btn) return;
+                var act = btn.dataset.emAct;
+                var id = btn.dataset.id;
+                if (act === 'up') onMove(id, -1);
+                else if (act === 'down') onMove(id, 1);
+                else if (act === 'load') onLoad(id);
+                else if (act === 'del') onDelete(id);
+                else if (act === 'samples') onLoadSamples();
+                else if (act === 'clear') onClear();
+                else if (act === 'cancel-edit') onCancelEdit();
+                else if (act === 'export') onExport();
+                else if (act === 'copy') onCopyAll();
+            });
+        }
+        var addBtn = el('emAddBtn');
+        if (addBtn) addBtn.addEventListener('click', onAddOrUpdate);
+        var cancelBtn = el('emCancelEditBtn');
+        if (cancelBtn) cancelBtn.addEventListener('click', onCancelEdit);
+    }
+
+    // ---------------- 初始化 ----------------
+    // 回傳 true 表示已就緒（或已完成初始化）；false 表示 window.calculator 尚未建立（HTTP 名單 fetch 仍進行中）
+    function init() {
+        calc = window.calculator;
+        if (!calc) return false;
+        if (calc._emInitialized) return true;
+        calc._emInitialized = true;
+        storeMap = {};
+        calc.stores.forEach(function (s) { storeMap[s.Site] = s; });
+
+        // 每當正式計算器重新計算（改 Target/日數/不派/偏重/手動改值/首次派貨…）就同步刷新暫存面板
+        var origRecalc = calc.ezRecalculate.bind(calc);
+        calc.ezRecalculate = function () {
+            var out = origRecalc();
+            schedulePanelRender();
+            return out;
+        };
+
+        var saved = loadStored();
+        state.staged = (saved && Array.isArray(saved.staged))
+            ? saved.staged.map(validateSnap).filter(Boolean)
+            : [];
+        bindEvents();
+        renderPanel();
+        console.log('[多 SKU] 暫存清單已載入 — 暫存數：' + state.staged.length);
+        return true;
+    }
+
+    // v2.5.0 起名單改為 async 載入，calculator 一定遲於 DOMContentLoaded 才建立；
+    // 必須輪詢等待，否則 init 會取不到 calc 直接 return 而令整個多 SKU 功能永久失效
+    function bootInit(attempts) {
+        if (init()) return;
+        if ((attempts || 0) >= 600) { // 約 30 秒安全上限
+            console.warn('[多 SKU] 等待計算器初始化逾時，暫存清單功能未啟用');
+            return;
+        }
+        setTimeout(function () { bootInit((attempts || 0) + 1); }, 50);
+    }
+
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', function () { bootInit(0); });
+    } else {
+        bootInit(0);
+    }
+
+    // 測試／除錯用
+    window.__em = {
+        getState: function () { return state; },
+        getDrafts: getExportDrafts,
+        buildSheets: function () { return buildSheets(getExportDrafts()); },
+        calc: function () { return calc; }
+    };
+})();
+
 // 頁面加載時初始化應用
-document.addEventListener('DOMContentLoaded', () => {
+document.addEventListener('DOMContentLoaded', async () => {
     // 正常頁面只允許一個 calculator instance，避免按鈕被重複綁定
     if (window.calculator) return;
-    window.calculator = new SafetyStockCalculator();
+
+    // 先自動載入店鋪名單（HTTP：stores-template.csv → file://：stores-template.js；皆失敗才退回 config.js），
+    // 成功即以載入結果取代 config.js 內置名單，再初始化應用。
+    let storesLoadInfo = null;
+    try {
+        storesLoadInfo = await loadStoresAtStartup();
+    } catch (err) {
+        storesLoadInfo = { source: 'config', loaded: false, count: 0, errors: [], reason: String(err && err.message ? err.message : err) };
+    }
+
+    if (storesLoadInfo && storesLoadInfo.loaded) {
+        const fromLabel = storesLoadInfo.source === 'bridge'
+            ? 'stores-template.js（由 stores-template.csv 生成）'
+            : STORES_CSV_FILE;
+        console.log(`%c📄 店鋪名單已由 ${fromLabel} 自動載入（${storesLoadInfo.count} 間）`, 'color: #166534; font-weight: bold;');
+        if (storesLoadInfo.source === 'bridge' && storesLoadInfo.reason) {
+            console.warn(`[SafetyStock] ${storesLoadInfo.reason}`);
+        }
+        if (storesLoadInfo.errors && storesLoadInfo.errors.length > 0) {
+            console.warn(`[SafetyStock] 店鋪名單有 ${storesLoadInfo.errors.length} 行資料有誤，已略過：\n` + storesLoadInfo.errors.join('\n'));
+        }
+    } else {
+        console.warn(`[SafetyStock] 未能自動載入店鋪名單（${(storesLoadInfo && storesLoadInfo.reason) || '未知原因'}），已改用 config.js 內置店鋪名單`);
+    }
+
+    window.calculator = new SafetyStockCalculator({ storesLoadInfo });
     
     // 在控制台輸出診斷命令提示
     console.log('%c🔍 系統診斷命令已可用', 'color: #4CAF50; font-weight: bold; font-size: 14px;');

@@ -7,6 +7,95 @@
 
 > 註：以下 1.5.x 之後各版以 `config.js` 的 `APP_VERSION` 為準（頁尾顯示）。
 
+## [2.5.0] - 2026-12-17
+
+### 新增
+
+- 店鋪名單自動載入：**只需維護 `stores-template.csv`**（Site／Shop／Regional／Class 1／Class 2／Size／OM／Type／需特別關注），`index.html` 載入時自動辨識並覆寫 `STORES_CONFIG.stores`，無須再改 `config.js`：
+  - **以網址開啟（GitHub Pages／本機伺服器）**：啟動時先 `fetch('stores-template.csv?v=<時間戳>', { cache: 'no-store' })` 再初始化應用，避開瀏覽器／GitHub Pages 快取，更新 CSV 並重新發佈後即時生效。
+  - **以 `file://` 雙擊開啟（共用資料夾用法）**：瀏覽器會封鎖讀取本機 CSV，故新增 `<script src="stores-template.js">` 橋接檔（由 `stores-template.csv` 生成的同一份名單）作為 `file://` 下的載入來源；新增 `sync-stores.bat` 及 `tools/build-stores-bridge.js`，更新 CSV 後雙擊 `sync-stores.bat`（需 Node.js）即可重新生成 `stores-template.js`。
+  - 載入順序：HTTP(S) 先讀 CSV → 失敗試 `stores-template.js`；`file://` 直接讀 `stores-template.js`；全部失敗才退回 `config.js` 內置名單，管理區及 Console 均有提示。
+  - 沿用與手動上載完全相同的解析及驗證邏輯（支援 UTF-8 BOM、欄位別名、引號、`TBC` → `M`，已驗證 CSV 解析結果與 `config.js` 95 間店鋪逐欄一致）；個別行格式有誤時略過該行並在 Console 列明行號，其餘有效店鋪照常載入。
+  - 配合既有 `localStorage` 機制：CSV 任何欄位變更（例如 OM 重新分配）會在下次載入自動套用，已勾選店鋪按 Site 保留；店鋪指紋比對把 `SpecialAttention: false` 與缺省視為相同，升級後不會誤判名單有變而重設。
+  - 「🔧 店鋪名單管理」新增「店鋪名單來源」指示：顯示現時使用 `stores-template.csv` 自動載入／`stores-template.js`／手動上載覆蓋／退回 `config.js` 內置名單（連原因）。
+  - `.gitignore` 加入 `!stores-template.csv` 例外，連同 `stores-template.js` 隨 GitHub Pages 一併發佈（原本 `*.csv` 被忽略會導致線上讀不到檔案）。
+  - `config.js` 內置店鋪清單保留作最後後備，並加註說明。
+- 重構：CSV 解析抽為頂層 `parseCsvText()`／`parseStoresCsvText()`（自動載入與手動上載共用），`SafetyStockCalculator.prototype.parseCsv`／`parseStoresCsv` 保留為對外相容的轉呼叫。
+
+### 修正
+
+- 多 SKU 暫存清單：修正 v2.5.0 非同步載入店鋪名單後，`DOMContentLoaded` 時 `window.calculator` 尚未建立導致 HTTP(S)（GitHub Pages／本機伺服器）下整個多 SKU 模組不初始化的競態（改為輪詢等待就緒，並加防重複初始化保護）。
+- 多 SKU 暫存清單：編輯已暫存 SKU 時，匯出／複製清單會把同一 SKU 以「暫存＋當前表單」重複輸出；現以當前表單即時取代該筆暫存快照。
+- 多 SKU 暫存清單：SheetJS 未載入時改為 CSV fallback 匯出（原本只彈提示）。
+- 簡易模式：已排除（不派）店舖即使有手動改值仍以 RF 計入總數／KPI／匯出，現排除店舖一律 Safety Qty 0、ND。
+- 對照表重置：重置後店鋪清單、預覽、已算結果與匯出仍顯示舊值；現同步重設生效值並即時重繪／重算，同時不再進入已廢棄的批次編輯模式。
+- 結果表行內編輯群組 Safety：同步更新 OM 彙總、對照表統計摘要及快速報表，並在分貨 OM 範圍外店舖存在時保持 0 值不計入小計。
+- 「No. of shops carry」／列印 Carry 店舖數：混合群組（含 0 值或 OM 範圍外店舖）改按實際 Safety > 0 的店舖數統計，不再以整個群組 `storeCount` 計算。
+- 部分選店＋目標總量縮放：警告與 Toast 改用與縮放一致的「已選店舖」基準，不再誤報自然總量比例警告。
+- 快速報表：首次派貨開啟時合計列多一格錯位（`colspan` 7 → 6）；無 SheetJS 的 CSV fallback 欄位順序與表頭不一致（代號／店舖／區域錯位）。
+- 其他：清除篩選不再誤清 OM 分貨範圍按鈕 active 樣式；`baseValue = 0` 正確生效而不退回 2；清空結果的明細提示保留 `advDetailEmptyCell` 並按欄數設定 colspan；下載店鋪範本 CSV 正確轉義雙引號／換行；結果表／OM 彙總／快速報表對上載 CSV 而來的店名及 OM 名稱補上 HTML 轉義。
+
+### 文件
+
+- `README.md`、`README_TECHNICAL.md` 更新店鋪名單維護方式（只需維護 `stores-template.csv`）及 HTTP(S)／`file://` 兩種載入路徑說明。
+
+## [2.4.0] - 2026-12-17
+
+### 新增
+
+- 簡易模式新增「多 SKU 暫存清單」：介面與單 SKU 版完全相同，只外加一層暫存，不影響原本單 SKU 計算、複製及匯出流程：
+  - Step 4 匯出按鈕旁新增「➕ 加入暫存清單（多 SKU）」：把當前 SKU 連同 **Target Qty、日數、完整不派店舖清單、配貨偏重（區域／級別／客源／面積＋幅度）及表格手動改值** 存成獨立快照；加入後只清空 SKU／Target Qty／手動改值，保留日數／不派／偏重方便立即輸入下一個 SKU。
+  - 「🗂 多 SKU 暫存清單」面板：每個 SKU 一行顯示 Target Qty、日數、不派店舖、配貨偏重、手動改值店數、目標／實際總 Safety、首次派貨、RF／ND，另設合計列；可「↑↓」調整匯出次序、「載入」把該 SKU 全部設定還原到步驟 1–4 修改（編輯時按鈕變「💾 更新暫存 #N」並顯示「✖ 取消編輯」）、「刪除」及「🧹 清空暫存」。
+  - 每個暫存各自儲存，載入／更新／刪除任何一筆都不影響其他暫存；同一 SKU 再添加會覆蓋舊記錄；清單自動儲存在瀏覽器 localStorage（`safetyStock_multiSku_v1`），重新整理後保留；首次開啟為空白，空狀態可按「↺ 載入示範資料」（不會覆蓋表單已有輸入）。
+  - 表單上尚未暫存的 SKU 匯出時自動排在最後一併納入（匯出按鈕會標明「暫存 N ＋ 當前 1」）。
+  - 首次派貨模式維持全頁共用設定（與單 SKU 版相同），開啟後面板欄位、摘要及匯出同步反映首次派貨。
+- 一次過匯出多 SKU Excel（沿用現有合規提示彈窗）：
+  - `Safety Stock 剪貼清單`：欄位順序與單 SKU 匯出一致（首次派貨開啟時多「首次派貨 Qty」欄），逐 SKU 連續排列，每個 SKU 維持 RF 在前、ND 在後。
+  - `SKU 摘要`（新增）：每個 SKU 一行列出 Target Qty、日數、目標／實際總 Safety、不派店舖、配貨偏重設定、手動改值店數、RF／ND 店舖數、Safety = 1 店舖數及來源，並附合計列。
+  - `OM彙總`：改為跨 SKU 對照，每個 SKU 一欄 Safety Qty，最右邊為全部 SKU 合計及佔比。
+  - `首次派貨 (需自行開STO-PO)`：只在首次派貨開啟時出現，全部 SKU 合併成一張並新增 SKU 欄。
+  - 面板另設「📋 複製全部 SKU 剪貼欄」：按暫存次序一次過複製所有 SKU 的 RF 行（SKU／Site Code／Safety Qty）。
+
+### 文件
+
+- `USER_MANUAL.html` 更新至 v2.4.0：步驟 4 新增「🗂 多 SKU 暫存清單（一次過計算及匯出多個 SKU）」說明及實機畫面 4d（`docs/manual/step4-multi-sku.png`），重拍 `step4-result-rf.png` 顯示新「加入暫存清單」按鈕；常見問題補充暫存清單保存方式。
+
+## [2.3.4] - 2026-12-17
+
+### 新增
+
+- 簡易模式新增「Safety Qty = 1 店舖」快速篩選，方便用家集中逐間調整 Safety：
+  - 篩選分頁新增「⚠️ 只看 Safety = 1 (N)」；KPI 卡「Safety Qty = 1 件的店舖數量」可點擊切換篩選（再點一次或按 Enter 取消），卡底新增提示「🔍 點擊只看這 N 間」／「✓ 篩選中｜再點取消」。
+  - 警示列新增「🔍 只看這 N 間」按鈕，一鍵套用篩選並自動捲動至表格。
+  - 篩選生效時表格上方顯示提示列；在「Safety Qty ✎」欄把 1 改成其他數值後，該店舖即時移出名單，分頁／KPI／警示列數量同步更新，並以 Toast 提示剩餘間數；全部改完顯示「🎉 目前沒有 Safety Qty = 1 的店舖，全部已調整好！」。
+  - 表格內 Safety Qty = 1 的輸入格以橙色標示（「全部」分頁同樣可見）；手動把數值改為 1 時提示「不建議設定 1 件的 Safety」。
+  - 一鍵重設（🔄）同步取消此篩選；深色模式已配對相關樣式。
+- 簡易模式預覽表新增「表頭排序」：點擊欄位標題可排序（升冪 ▲ → 降冪 ▼ → 回復預設「RF 先、再 Site Code」），表頭右側有「⇅」提示：
+  - 可排序欄位：Site Code、Safety Qty、首次派貨 Qty、店舖名稱、類別、Class、RF / ND、區域、面積、OM（SKU 各列相同故不可排序）。
+  - 數字欄按數值排序（面積按 XS→S→M→L→XL、RF/ND 按 RF 先、同值以 Site Code 升冪作穩定次序）；排序可與分頁篩選、搜尋、手動改 Safety 同時使用，改完數值即時重新排列。
+  - 表頭以 `aria-sort` 標示無障礙狀態；排序只影響畫面顯示，複製剪貼欄及 Excel 匯出順序不變；首次派貨模式關閉時自動取消該欄排序；一鍵重設同步回復預設排序。
+
+### 文件
+
+- `USER_MANUAL.html` 更新至 v2.3.4：步驟 4 新增「🔍 快速篩選 Safety Qty = 1 的店舖」及「↕️ 表頭排序」說明、實機畫面 4c（`docs/manual/step4-one-filter.png`），並重拍 `step4-result-rf.png`（顯示新分頁、KPI 提示、警示列按鈕及表頭排序圖示）。
+
+## [2.3.3] - 2026-12-16
+
+### 調整
+
+- 深色模式配色重配（由淺色主題色 `#2563EB` 以 Arco 色階演算法推導深色主題色 `#4983EF`，並以深色主題色色相 H219 生成帶色相中性灰階）：
+  - 底色、卡片、區段、輸入框、邊框與滾動條統一改用藍灰階（`#000B4C`／`#151619` → `#1B1E22` → `#22252B` → `#303640` → `#414958`），取代原本混用藍紫（Tokyo Night 系）與石板灰的多重色系。
+  - 主色、頁籤、表頭、模式切換與權重按鈕改用 Arco 深色主題色系（`#214FC3`、`#3870EB`、`#4983EF`、`#72A4F3`、`#9BC2F7`）；表頭改為深皇家藍 `#0F329C`，頁首橫幅改為 `#000B4C → #0F329C` 漸層。
+  - 琥珀警示、合規提示、首次派貨模式等改為深琥珀底（`#2B2214`）配亮琥珀字；合計列／高亮卡片由刺眼純黃改為深琥珀底配亮琥珀字；可編輯儲存格編輯中由整格變黃改為主題藍半透明底。
+  - 補齊原本未覆蓋的深色元件：`ez-compliance-note`、`ez-gmroi-alert`、`ez-kpi-*`、`ez-chip`／`ez-picker-item.excluded`、`ez-firstalloc-*`／`firstalloc-panel-*`、匯出確認彈窗、Toast 等，全部改用深色半透明底與對應語意色，修正淺底淺字看不清楚的問題。
+  - 按鈕：`.btn-apply` 改深綠 `#15803D` 以保白字對比；`--color-btn-apply-bg` 於深色模式改亮綠 `#34D399` 供邊框／文字使用。
+  - 深色模式加上 `color-scheme: dark`，原生下拉選單與表單控制項同步轉深色。
+- 更新主題選擇器中的深色模式預覽色塊至新配色。
+
+### 文件
+
+- `README.md` 深色模式說明同步更新；版本號 `v2.3.3`。
+
 ## [2.3.2] - 2026-12-16
 
 ### 調整

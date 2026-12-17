@@ -370,20 +370,24 @@
                                 <span class="ez-kpi-label">不派店 (ND)</span>
                                 <strong class="ez-kpi-val" id="ezKpiNd">0</strong>
                             </div>
-                            <div class="ez-kpi ez-kpi-one" id="ezKpiOneCard" title="Safety Qty = 1 件的店舖數量（不建議設定 1 件的 Safety）">
+                            <div class="ez-kpi ez-kpi-one" id="ezKpiOneCard" role="button" tabindex="0" aria-pressed="false" title="Safety Qty = 1 件的店舖數量（不建議設定 1 件的 Safety）｜點擊快速篩選 Safety Qty = 1 的店舖，再點一次取消">
                                 <span class="ez-kpi-label">Safety Qty = 1 件的店舖數量 <span class="ez-kpi-tag ez-kpi-tag-one">不建議</span></span>
                                 <strong class="ez-kpi-val" id="ezKpiOne">0</strong>
+                                <span class="ez-kpi-hint" id="ezKpiOneHint">🔍 點擊只看 Safety = 1 店舖</span>
                             </div>
                         </div>
                         <div class="ez-export-actions">
                             <button type="button" id="ezCopyBtn" class="btn btn-info ez-action-btn" title="複製 RF 店舖的 SKU、Site Code、Safety Qty（Tab 分隔，可直接貼到 Excel 或系統）">📋 複製 RF 剪貼欄</button>
                             <button type="button" id="ezCopyFirstAllocBtn" class="btn btn-warning ez-action-btn" style="display:none;" title="複製首次派貨數量大於 0 的店舖：SKU、Site Code、首次派貨 Qty（Tab 分隔；Buyer 需自行開 STO / PO）">📋 複製首次派貨剪貼欄</button>
                             <button type="button" id="ezExportExcelBtn" class="btn btn-apply ez-action-btn ez-action-primary">📊 匯出 Excel (.xlsx)</button>
+                            <button type="button" id="emAddBtn" class="btn em-add-btn ez-action-btn" title="把當前 SKU 連同不派店舖／配貨偏重／手動改值加入暫存清單，然後表單清空可輸入下一個 SKU">➕ 加入暫存清單（多 SKU）</button>
+                            <button type="button" id="emCancelEditBtn" class="btn btn-secondary ez-action-btn" style="display:none;">✖ 取消編輯</button>
                         </div>
                     </div>
 
                     <div class="ez-oneqty-warn" id="ezOneQtyWarn" role="alert" style="display:none;">
-                        ⚠️ 有 <strong id="ezOneQtyWarnCount">0</strong> 間店舖的 Safety Qty ＝ 1 件：<strong>不建議設定 1 件的 Safety</strong>，請重新檢視相關店舖的 Safety Qty。
+                        <span class="ez-oneqty-warn-text">⚠️ 有 <strong id="ezOneQtyWarnCount">0</strong> 間店舖的 Safety Qty ＝ 1 件：<strong>SAP自動補貨不建議設定為 1 件</strong>，請重新檢視相關店舖的 Safety Qty。</span>
+                        <button type="button" class="ez-oneqty-filter-btn" id="ezOneQtyFilterBtn" title="只顯示 Safety Qty = 1 的店舖，方便逐間快速調整 Safety Qty">🔍 只看這 <span id="ezOneQtyFilterCount">0</span> 間</button>
                     </div>
 
                     <div class="ez-compliance-note" role="alert">
@@ -394,17 +398,26 @@
                         </div>
                     </div>
 
+                    <!-- 多 SKU 暫存清單（由 app.js 渲染） -->
+                    <div id="emPanel" class="em-panel"></div>
+
                     <!-- 表格過濾列 -->
                     <div class="ez-table-toolbar">
                         <div class="ez-filter-tabs" id="ezStatusFilterTabs">
-                            <button type="button" class="ez-ftab active" data-status="all">全部 (<span id="ezCountAll">0</span>)</button>
-                            <button type="button" class="ez-ftab" data-status="RF">✅ 只看 RF (<span id="ezCountRf">0</span>)</button>
-                            <button type="button" class="ez-ftab" data-status="ND">🚫 只看 ND (<span id="ezCountNd">0</span>)</button>
+                            <button type="button" class="ez-ftab active" data-status="all" aria-pressed="true">全部 (<span id="ezCountAll">0</span>)</button>
+                            <button type="button" class="ez-ftab" data-status="RF" aria-pressed="false">✅ 只看 RF (<span id="ezCountRf">0</span>)</button>
+                            <button type="button" class="ez-ftab" data-status="ND" aria-pressed="false">🚫 只看 ND (<span id="ezCountNd">0</span>)</button>
+                            <button type="button" class="ez-ftab ez-ftab-one" data-status="ONE" aria-pressed="false" title="只顯示 Safety Qty = 1 的店舖，方便逐間快速調整">⚠️ 只看 Safety = 1 (<span id="ezCountOne">0</span>)</button>
                         </div>
                         <div class="ez-table-tools-right">
                             <input type="text" id="ezTableSearch" class="ez-table-search" placeholder="搜尋代號 / 店名 / OM...">
                             <button type="button" id="ezResetManualBtn" class="btn btn-secondary btn-sm" style="display:none;">↺ 重設手動修改</button>
                         </div>
+                    </div>
+
+                    <!-- Safety Qty = 1 快速篩選提示（只在該篩選生效時顯示） -->
+                    <div class="ez-filter-hint" id="ezOneFilterHint" style="display:none;">
+                        🔍 現只顯示 <strong>Safety Qty = 1</strong> 的店舖：直接在表格「Safety Qty ✎」欄修改數值，該店舖會自動移出這份名單，方便逐間調整（總數、RF / ND 及 KPI 會即時更新）。
                     </div>
 
                     <!-- 即時預覽表格（所見即所得） -->
@@ -413,16 +426,16 @@
                             <thead>
                                 <tr>
                                     <th style="width:14%">SKU</th>
-                                    <th style="width:10%">Site Code</th>
-                                    <th style="width:12%" class="ez-th-num">Safety Qty ✎</th>
-                                    <th class="ez-th-num ez-th-firstalloc" id="ezFirstAllocTh" style="width:11%; display:none;">首次派貨 Qty</th>
-                                    <th style="width:16%">店舖名稱</th>
-                                    <th style="width:11%">類別</th>
-                                    <th style="width:8%">Class</th>
-                                    <th style="width:9%">RF / ND</th>
-                                    <th style="width:7%">區域</th>
-                                    <th style="width:6%">面積</th>
-                                    <th style="width:7%">OM</th>
+                                    <th style="width:10%"><button type="button" class="ez-sort-btn" data-sort-key="site" title="點擊排序">Site Code<span class="ez-sort-ind" aria-hidden="true"></span></button></th>
+                                    <th style="width:12%" class="ez-th-num"><button type="button" class="ez-sort-btn" data-sort-key="safetyQty" title="點擊排序">Safety Qty ✎<span class="ez-sort-ind" aria-hidden="true"></span></button></th>
+                                    <th class="ez-th-num ez-th-firstalloc" id="ezFirstAllocTh" style="width:11%; display:none;"><button type="button" class="ez-sort-btn" data-sort-key="firstAllocQty" title="點擊排序"><span id="ezFirstAllocLabel">首次派貨 Qty</span><span class="ez-sort-ind" aria-hidden="true"></span></button></th>
+                                    <th style="width:16%"><button type="button" class="ez-sort-btn" data-sort-key="shop" title="點擊排序">店舖名稱<span class="ez-sort-ind" aria-hidden="true"></span></button></th>
+                                    <th style="width:11%"><button type="button" class="ez-sort-btn" data-sort-key="type" title="點擊排序">類別<span class="ez-sort-ind" aria-hidden="true"></span></button></th>
+                                    <th style="width:8%"><button type="button" class="ez-sort-btn" data-sort-key="storeClass" title="點擊排序">Class<span class="ez-sort-ind" aria-hidden="true"></span></button></th>
+                                    <th style="width:9%"><button type="button" class="ez-sort-btn" data-sort-key="status" title="點擊排序">RF / ND<span class="ez-sort-ind" aria-hidden="true"></span></button></th>
+                                    <th style="width:7%"><button type="button" class="ez-sort-btn" data-sort-key="region" title="點擊排序">區域<span class="ez-sort-ind" aria-hidden="true"></span></button></th>
+                                    <th style="width:6%"><button type="button" class="ez-sort-btn" data-sort-key="size" title="點擊排序">面積<span class="ez-sort-ind" aria-hidden="true"></span></button></th>
+                                    <th style="width:7%"><button type="button" class="ez-sort-btn" data-sort-key="om" title="點擊排序">OM<span class="ez-sort-ind" aria-hidden="true"></span></button></th>
                                 </tr>
                             </thead>
                             <tbody id="ezPreviewBody">
@@ -997,7 +1010,8 @@
                 
                 <!-- 摺疊內容 -->
                 <div class="management-content" id="storesManagementContent" style="display: none;">
-                    <p class="hint">以 CSV 上載更新店鋪名單。上載成功後會自動保存。</p>
+                    <p class="hint">店鋪名單只需維護 <code>stores-template.csv</code>（與 index.html 同資料夾）：以網址（GitHub Pages／本機伺服器）開啟時頁面載入會自動讀取 CSV；以 <code>file://</code> 雙擊開啟時瀏覽器會封鎖讀取本機檔案，改讀 <code>stores-template.js</code>——更新 CSV 後執行 <code>sync-stores.bat</code> 重新生成即可，無須改 <code>config.js</code>。亦可在此以 CSV 即時上載覆蓋；上載成功會自動保存，但重新載入頁面後仍以 <code>stores-template.csv</code> 檔案為準。</p>
+                    <p class="hint stores-source-info" id="storesSourceInfo"></p>
                     
                     <!-- 密碼保護區域 -->
                     <div class="password-protected" id="passwordProtectedArea">
@@ -1225,8 +1239,8 @@ MA01,澳門廣場,MO,B,,M,,
         </main>
 
         <footer>
-            <p>New SKU Safety (Replenishment) Stock Calculator (2026) – SCT · RP Team (Based on a concept by CMPD-Natalie Wong)</p>
-            <p class="app-version"><span id="appVersion">v2.3.2</span><span class="version-sep"> | </span><span id="appBuildDate">2026-12-16</span></p>
+            <p>New SKU Safety (Replenishment) Stock Calculator (2026) – SCT · RP Team-Ricky Yue (Based on a concept by CMPD-Natalie Wong)</p>
+            <p class="app-version"><span id="appVersion">v2.4.0</span><span class="version-sep"> | </span><span id="appBuildDate">2026-12-17</span></p>
         </footer>
     </div>
 
@@ -1257,6 +1271,7 @@ MA01,澳門廣場,MO,B,,M,,
     <button id="backToTopBtn" class="back-to-top-btn" title="回到頂部" aria-label="回到頂部">↑</button>
 
     <script src="config.js"></script>
+    <script src="stores-template.js"></script>
     <script src="app.js"></script>
     <script>
         // 頁尾版本號兜底：即使主程式初始化失敗，也能顯示 config.js 的版本

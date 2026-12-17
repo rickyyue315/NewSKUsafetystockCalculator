@@ -1,14 +1,18 @@
 // ==================== 應用版本：頁尾顯示用 ====================
 // 每次 push / 發佈前請手動遞增，方便確認線上是否已更新。
 // 單一來源：index.html 頁尾由 app.js 讀取此處渲染。
-const APP_VERSION = 'v2.3.2';
-const APP_BUILD_DATE = '2026-12-16';
+const APP_VERSION = 'v2.5.0';
+const APP_BUILD_DATE = '2026-12-17';
 
 // ==================== 配置文件：店鋪和Safety Stock參數 ====================
 // 此文件存儲所有的店鋪名單和Safety Stock參數配置
 // 根據 Safety Stocks Calculation 1.xlsx 重新設計
 
-// 店鋪配置 - 完整的 95 間店鋪清單
+// 店鋪配置
+// 【重要】頁面載入時 app.js 會自動讀取同目錄的 stores-template.csv 並覆寫下列 stores：
+//   - 日常更新店鋪名單只需修改 stores-template.csv（Site,Shop,Regional,Class 1,Class 2,Size,OM,Type,需特別關注）
+//   - 下面的內置清單僅作後備：以 file:// 雙擊開啟、或 CSV 檔案缺失／格式有誤時自動退回使用
+//   - 更新 stores-template.csv 後請同步更新這裡作後備（保持兩者一致）
 // 資料版本：2026-12-02（依 stores-template.csv 更新：新增 HA48 金鐘廊、HBB4 金馬倫2，刪除 HA21 柴灣新翠，HA47 加入需特別關注；94→95 間；SpecialAttention = CSV 的「需特別關注」欄位）
 const STORES_CONFIG = {
     stores: [
@@ -365,7 +369,12 @@ function calculateSafetyStockWithWeights(region, category, size, type, weights) 
     const sizeWeight = pickWeight(weights && weights.size, size, 'Size');
     const typeWeight = pickWeight(weights && weights.type, type, 'Type');
     const regionFactor = weights && weights.regionFactor ? weights.regionFactor[region] : undefined;
-    const baseValue = (weights && weights.baseValue) || 2;
+    const baseRaw = weights ? weights.baseValue : undefined;
+    const baseNum = Number(baseRaw);
+    // baseValue = 0 屬有效設定（min=0），不可用 || 退回預設 2
+    const baseValue = (baseRaw !== undefined && baseRaw !== null && baseRaw !== '' && Number.isFinite(baseNum))
+        ? baseNum
+        : 2;
 
     // 區域係數為 0 屬刻意禁用，不告警；未定義則告警後按 0 處理（該區域不需要庫存）
     if (regionFactor === undefined) {
@@ -465,34 +474,35 @@ const THEME_CORPORATE = {
     }
 };
 
-// 深色主題（強對比修訂版 2026-09：純白文字 + 深色按鈕底，保證 WCAG AA）
+// 深色主題（2026-12 重配：由淺色主題色 #2563EB 以 Arco 演算法推導深色主題色 #4983EF，
+// 搭配深色主題色色相 H219 的帶色相中性灰，表面／邊框／表格列全部同一色系）
 const THEME_DARK = {
     name: "深色模式",
     nameEn: "Dark Mode",
-    description: "護眼深色配色",
+    description: "深海藍護眼配色（Arco 色階）",
     colors: {
-        primary: "#5c7cfa",
-        primaryLight: "#748ffc",
-        primaryDark: "#364fc7",
-        secondary: "#38d9a9",
-        accent: "#ffa94d",
+        primary: "#4983ef",
+        primaryLight: "#72a4f3",
+        primaryDark: "#3870eb",
+        secondary: "#2dd4bf",
+        accent: "#fbbf24",
         
-        bodyBg: "linear-gradient(135deg, #1a1b26 0%, #24283b 100%)",
-        containerBg: "#2a2e3f",
-        sectionBg: "#32364a",
-        headerBg: "linear-gradient(135deg, #3b4261 0%, #2d3142 100%)",
-        footerBg: "#1a1b26",
+        bodyBg: "linear-gradient(135deg, #151619 0%, #1b1e22 100%)",
+        containerBg: "#1b1e22",
+        sectionBg: "#22252b",
+        headerBg: "linear-gradient(135deg, #000b4c 0%, #0f329c 100%)",
+        footerBg: "#151619",
         
-        textPrimary: "#ffffff",
-        textSecondary: "#e2e8f0",
-        textMuted: "#b6c2d6",
+        textPrimary: "#f2f8ff",
+        textSecondary: "#c3cedf",
+        textMuted: "#8e9bb0",
         textLight: "#ffffff",
         
-        borderLight: "#3d4451",
-        borderMedium: "#4b5563",
+        borderLight: "#2f3540",
+        borderMedium: "#414958",
         
-        regionHk: "#3b5bdb",
-        regionMo: "#c2185b",
+        regionHk: "#214fc3",
+        regionMo: "#7c3aed",
         
         categoryA: "#4ade80",
         categoryB: "#60a5fa",
@@ -500,29 +510,29 @@ const THEME_DARK = {
         categoryD: "#f87171",
         
         success: "#4ade80",
-        warning: "#fb923c",
+        warning: "#fbbf24",
         danger: "#f87171",
         info: "#60a5fa",
         highlight: "#fde047",
         
-        tableHeaderBg: "#3b4261",
-        tableHeaderText: "#ffffff",
-        tableRowEven: "#353b54",
-        tableRowHover: "#454d73",
-        tableTotalBg: "#1e3a2f",
-        tableCarryBg: "#3d2f1e",
+        tableHeaderBg: "#0f329c",
+        tableHeaderText: "#f2f8ff",
+        tableRowEven: "#1f232a",
+        tableRowHover: "#2a3240",
+        tableTotalBg: "#152c22",
+        tableCarryBg: "#2b2214",
         
-        btnPrimaryBg: "#3b5bdb",
-        btnPrimaryHover: "#364fc7",
-        btnSecondaryBg: "#4b5563",
+        btnPrimaryBg: "#3870eb",
+        btnPrimaryHover: "#4983ef",
+        btnSecondaryBg: "#303640",
         btnSuccessBg: "#15803d",
         btnWarningBg: "#b45309",
-        btnDangerBg: "#dc2626",
-        btnInfoBg: "#2563eb",
+        btnDangerBg: "#b91c1c",
+        btnInfoBg: "#214fc3",
         
-        scrollbarTrack: "#1f2937",
-        scrollbarThumb: "#4b5563",
-        scrollbarThumbHover: "#6b7280"
+        scrollbarTrack: "#1b1e22",
+        scrollbarThumb: "#414958",
+        scrollbarThumbHover: "#59667d"
     }
 };
 
