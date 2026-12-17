@@ -20,6 +20,7 @@
   - 「🔧 店鋪名單管理」新增「店鋪名單來源」指示：顯示現時使用 `stores-template.csv` 自動載入／`stores-template.js`／手動上載覆蓋／退回 `config.js` 內置名單（連原因）。
   - `.gitignore` 加入 `!stores-template.csv` 例外，連同 `stores-template.js` 隨 GitHub Pages 一併發佈（原本 `*.csv` 被忽略會導致線上讀不到檔案）。
   - `config.js` 內置店鋪清單保留作最後後備，並加註說明。
+- 重點提示店舖（`OM_CONSULT_REQUIRED_SITES = ['HB87', 'HC72', 'HB41']`）：簡易模式「有無特定店舖不派？」步驟加細字提示（列明店名及邊境店／特賣場標籤）；進階店鋪清單、OM 店鋪面板、簡易模式表格、快速報表、詳細清單加入「⚠️ 先問OM」標記及 tooltip；簡易／進階／快速報表／多 SKU 匯出備註與摘要、列印報表同步加入提示（不設全頁橫幅）。
 - 重構：CSV 解析抽為頂層 `parseCsvText()`／`parseStoresCsvText()`（自動載入與手動上載共用），`SafetyStockCalculator.prototype.parseCsv`／`parseStoresCsv` 保留為對外相容的轉呼叫。
 
 ### 修正

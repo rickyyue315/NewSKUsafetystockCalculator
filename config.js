@@ -144,6 +144,11 @@ const SALE_STORE_NOTES = {
 // 邊境店舖（按 Site 識別，不受 CSV 上載影響）
 const BORDER_STORE_SITES = ["HB87", "HC72"];
 
+// 重點提示店舖（按 Site 識別，不受 CSV 上載影響）：
+// 這 3 間設定 Safety Stock 或派貨時需要特別留意，最好先向相關 OM 查詢確認
+const OM_CONSULT_REQUIRED_SITES = ["HB87", "HC72", "HB41"];
+const OM_CONSULT_NOTE = "設定 Safety 或派貨需要特別留意，最好先向相關 OM 查詢確認";
+
 // Safety Stock 對照表 - 三維結構（Region → Class → Type → Size）
 // 根據實際業務需求設定，整合客源類型（T/M/L）
 // T (遊客) 約比 M 高 20%, L (本地) 約比 M 低 10%

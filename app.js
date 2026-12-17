@@ -28,9 +28,48 @@ function isBorderStore(site) {
     return Boolean(site && list.includes(site));
 }
 
+// 重點提示店舖（預設 HB87 / HC72 / HB41，於 config.js 設定）：
+// 設定 Safety 或派貨前最好先向相關 OM 查詢確認
+function isOmConsultStore(site) {
+    const list = (typeof OM_CONSULT_REQUIRED_SITES !== 'undefined' && Array.isArray(OM_CONSULT_REQUIRED_SITES)) ? OM_CONSULT_REQUIRED_SITES : [];
+    return Boolean(site && list.includes(site));
+}
+
+function getOmConsultSites() {
+    return (typeof OM_CONSULT_REQUIRED_SITES !== 'undefined' && Array.isArray(OM_CONSULT_REQUIRED_SITES))
+        ? OM_CONSULT_REQUIRED_SITES.slice()
+        : [];
+}
+
+function getOmConsultNote() {
+    return (typeof OM_CONSULT_NOTE === 'string' && OM_CONSULT_NOTE)
+        ? OM_CONSULT_NOTE
+        : '設定 Safety 或派貨需要特別留意，最好先向相關 OM 查詢確認';
+}
+
+function getOmConsultTitle(site) {
+    return `⚠️ 重點提示：${site || ''} ${getOmConsultNote()}`;
+}
+
+function getOmConsultReminderText() {
+    const sites = getOmConsultSites();
+    if (sites.length === 0) return '';
+    return `⚠️ 重點提示：${sites.join('、')} ${getOmConsultNote()}`;
+}
+
+function getOmConsultReason(site) {
+    const tags = [];
+    if (isBorderStore(site)) tags.push('邊境店');
+    if (getSaleStoreNote(site)) tags.push('特賣場');
+    return tags.join('、');
+}
+
 // 店號圖示（store-code／om-store-code／QR 星號）的停駐提示：合併需特別關注註解與特賣場提示
 function storeIconTitle(store) {
     const parts = [];
+    if (isOmConsultStore(store && store.Site)) {
+        parts.push(`⚠️ 重點提示：${getOmConsultNote()}`);
+    }
     if (isSpecialAttentionStore(store)) {
         const note = (typeof SPECIAL_ATTENTION_NOTE === 'string') ? SPECIAL_ATTENTION_NOTE : '';
         parts.push(note ? `⭐ 需特別關注：${note}` : '⭐ 需特別關注');
@@ -1311,7 +1350,8 @@ class SafetyStockCalculator {
         sortedStores.forEach((store, index) => {
             const originalIndex = this.stores.indexOf(store);
             const div = document.createElement('div');
-            div.className = 'store-item';
+            const omConsult = isOmConsultStore(store.Site);
+            div.className = 'store-item' + (omConsult ? ' store-item-om-consult' : '');
             div.dataset.region = store.Regional;
             div.dataset.category = store.Class;
             div.dataset.size = store.Size;
@@ -1335,7 +1375,8 @@ class SafetyStockCalculator {
             div.innerHTML = `
                 <input type="checkbox" id="store-${originalIndex}" value="${originalIndex}">
                 <label for="store-${originalIndex}" class="store-name">${escapeHtml(store.Shop)}</label>
-                <span class="store-code${isSpecial ? ' store-code-special' : ''}${storeCodeIconClass(store)}" title="${storeIconTitle(store)}">${escapeHtml(store.Site)}</span>
+                <span class="store-code${isSpecial ? ' store-code-special' : ''}${storeCodeIconClass(store)}" title="${escapeHtml(storeIconTitle(store))}">${escapeHtml(store.Site)}</span>
+                ${omConsult ? `<span class="store-om-consult-flag" title="${escapeHtml(getOmConsultTitle(store.Site))}">⚠️ 先問OM</span>` : ''}
                 <span class="store-badge region-${store.Regional.toLowerCase()}">${escapeHtml(store.Regional)}</span>
                 <span class="store-badge category-${store.Class.toLowerCase()}">${escapeHtml(store.Class)}</span>
                 <span class="store-badge size-badge">${escapeHtml(store.Size)}</span>
@@ -1678,13 +1719,15 @@ class SafetyStockCalculator {
             sortedStores.forEach(store => {
                 const regionColor = store.Regional === 'HK' ? 'var(--color-region-hk)' : 'var(--color-region-mo)';
                 const isSpecial = isSpecialAttentionStore(store);
+                const omConsult = isOmConsultStore(store.Site);
                 const codeBg = isSpecial
                     ? 'linear-gradient(135deg, #f59e0b 0%, #d97706 100%)'
                     : regionColor;
                 html += `
-                    <div class="om-store-item">
-                        <span class="om-store-code${isSpecial ? ' om-store-code-special' : ''}${storeCodeIconClass(store)}" style="background:${codeBg};color:${isSpecial ? '#1a1b26' : 'white'}" title="${storeIconTitle(store)}">${escapeHtml(store.Site)}</span>
+                    <div class="om-store-item${omConsult ? ' om-store-item-om-consult' : ''}">
+                        <span class="om-store-code${isSpecial ? ' om-store-code-special' : ''}${storeCodeIconClass(store)}" style="background:${codeBg};color:${isSpecial ? '#1a1b26' : 'white'}" title="${escapeHtml(storeIconTitle(store))}">${escapeHtml(store.Site)}</span>
                         <span class="om-store-name">${escapeHtml(store.Shop)}</span>
+                        ${omConsult ? `<span class="om-store-om-consult-flag" title="${escapeHtml(getOmConsultTitle(store.Site))}">⚠️ 先問OM</span>` : ''}
                         <div class="om-store-badges">
                             <span class="om-store-badge category-${store.Class.toLowerCase()}" style="background:${this.getCategoryColor(store.Class)};color:#ffffff">${escapeHtml(store.Class)}</span>
                             <span class="om-store-badge" style="background:#475569;color:#ffffff">${escapeHtml(store.Size)}</span>
@@ -3005,6 +3048,9 @@ class SafetyStockCalculator {
             const typeLabel = typeLabels[storeType] || '-';
             const typeKey = (storeType || 'm').toLowerCase();
             const isSpecial = isSpecialAttentionStore(store);
+            const omConsultFlag = isOmConsultStore(result.code)
+                ? `<span class="detail-om-consult-flag" title="${escapeHtml(getOmConsultTitle(result.code))}">⚠️ 先問OM</span>`
+                : '';
 
             tr.innerHTML = `
                 <td>${escapeHtml(result.region)}</td>
@@ -3018,7 +3064,7 @@ class SafetyStockCalculator {
                 ${firstAllocCell}
                 <td>${escapeHtml(omName)}</td>
                 <td class="carry-status ${carryStatus === 'Y' ? 'carry-yes' : 'carry-no'}">${carryStatus}</td>
-                <td class="special-attention-cell"${isSpecial ? ` title="${specialAttentionTitle()}"` : ''}>${isSpecial ? '⭐ 需特別關注' : ''}</td>
+                <td class="special-attention-cell"${isSpecial ? ` title="${specialAttentionTitle()}"` : ''}>${isSpecial ? '⭐ 需特別關注' : ''}${omConsultFlag}</td>
             `;
             detailBody.appendChild(tr);
         });
@@ -3425,7 +3471,10 @@ class SafetyStockCalculator {
             const carry = result.safetyStock > 0 ? 'Y' : 'FALSE';
             const store = this.storeMap.get(result.code);
             const storeSize = store?.Size || result.size;
-            const specialFlag = isSpecialAttentionStore(store) ? '需特別關注' : '';
+            const specialFlag = [
+                isSpecialAttentionStore(store) ? '需特別關注' : '',
+                isOmConsultStore(result.code) ? '⚠️ 先問OM' : ''
+            ].filter(Boolean).join('；');
             const faCol = faEnabledCsv ? `,${this.calcFirstAllocQty(result.safetyStock)}` : '';
             csv += `${result.region},${result.code},"${result.name}",${result.typeCode},${result.category},${storeSize},${result.safetyStock}${faCol},${carry},${specialFlag}\n`;
         });
@@ -3511,6 +3560,7 @@ class SafetyStockCalculator {
             const status = ss > 0 ? 'RF' : 'ND';
             const notes = [];
             if (!res) notes.push('未選擇');
+            if (isOmConsultStore(store.Site)) notes.push('⚠️ 先問OM');
             if (getSaleStoreNote(store.Site)) notes.push('特賣場');
             if (isSpecialAttentionStore(store)) notes.push('需特別關注');
             return {
@@ -3574,7 +3624,7 @@ class SafetyStockCalculator {
         const summaryData = [
             ['Safety Stock 計算結果 - 彙總表'],
             ['⚠️ 重要提示：此工具僅協助計算，並非直接申請！Buyer 更改 Safety Stock 必須於 X:/to RP team 填寫並提交申請表。'],
-            [`SKU: ${skuVal || '（未填寫）'}  |  生成日期: ${dateTimeStr}`],
+            [`SKU: ${skuVal || '（未填寫）'}  |  生成日期: ${dateTimeStr}${getOmConsultReminderText() ? '  |  ' + getOmConsultReminderText() : ''}`],
             [],
             ['HK/MO', '舖類', '貨場面積', '類型代碼', '店舖數量', 'Safety Stock', 'ALL SHOP QTY', 'Carry']
         ];
@@ -3756,7 +3806,7 @@ class SafetyStockCalculator {
         if (formulaFirstAllocEnabled) formulaDetailHeader.push('首次派貨 Qty');
         const detailData = [
             ['店舖詳細清單'],
-            [`生成日期: ${dateTimeStr}`],
+            [`生成日期: ${dateTimeStr}${getOmConsultReminderText() ? '  |  ' + getOmConsultReminderText() : ''}`],
             [],
             formulaDetailHeader
         ];
@@ -3800,7 +3850,10 @@ class SafetyStockCalculator {
                 safetyStockCell,
                 carryFormula,
                 om,
-                isSpecialAttentionStore(store) ? '需特別關注' : ''
+                [
+                    isSpecialAttentionStore(store) ? '需特別關注' : '',
+                    isOmConsultStore(result.code) ? '⚠️ 先問OM' : ''
+                ].filter(Boolean).join('；')
             ];
             if (formulaFirstAllocEnabled) {
                 detailRow.push(`ROUND(G${rowNum}*${formulaFirstAllocPct}/100,0)`);
@@ -4377,7 +4430,16 @@ class SafetyStockCalculator {
             const carry = result.safetyStock > 0 ? 'Y' : 'FALSE';
             const store = this.storeMap.get(result.code);
             const storeSize = store?.Size || result.size;
-            const specialFlag = isSpecialAttentionStore(store) ? '⭐ 需特別關注' : '';
+            const isSpecial = isSpecialAttentionStore(store);
+            const omConsult = isOmConsultStore(result.code);
+            const specialFlag = [
+                isSpecial ? '⭐ 需特別關注' : '',
+                omConsult ? '⚠️ 先問OM' : ''
+            ].filter(Boolean).join(' ');
+            const detailTitle = [
+                isSpecial ? specialAttentionTitle() : '',
+                omConsult ? getOmConsultTitle(result.code) : ''
+            ].filter(Boolean).join('｜');
             detailHTML += `
                 <tr>
                     <td>${escapeHtml(result.region)}</td>
@@ -4388,7 +4450,7 @@ class SafetyStockCalculator {
                     <td>${escapeHtml(storeSize)}</td>
                     <td style="text-align:center">${result.safetyStock}</td>
                     <td style="text-align:center">${carry}</td>
-                    <td${isSpecialAttentionStore(store) ? ` title="${specialAttentionTitle()}"` : ''}>${specialFlag}</td>
+                    <td${detailTitle ? ` title="${escapeHtml(detailTitle)}"` : ''}>${specialFlag}</td>
                 </tr>
             `;
         });
@@ -4404,6 +4466,7 @@ class SafetyStockCalculator {
                     h2 { color: #1e293b; margin-top: 24px; font-size: 15px; border-left: 4px solid #1e293b; padding-left: 10px; }
                     .info { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; background: #f8fafc; border: 1px solid #cbd5e1; padding: 14px 16px; border-radius: 8px; margin: 16px 0; font-size: 13px; }
                     .info p { margin: 0; }
+                    .om-consult-print { background: #fffbeb; border: 2px solid #d97706; border-left: 6px solid #d97706; color: #7c2d12; padding: 10px 14px; border-radius: 8px; margin: 0 0 16px; font-size: 13px; font-weight: 700; }
                     table { border-collapse: collapse; width: 100%; margin: 14px 0; font-size: 12.5px; font-variant-numeric: tabular-nums; }
                     th, td { border: 1px solid #cbd5e1; padding: 7px 10px; text-align: left; }
                     th { background: #1e293b; color: #ffffff; font-weight: 700; }
@@ -4416,6 +4479,7 @@ class SafetyStockCalculator {
             </head>
             <body>
                 <h1>🏪 Safety Stock 計算結果</h1>
+                ${getOmConsultReminderText() ? `<div class="om-consult-print">${escapeHtml(getOmConsultReminderText())}</div>` : ''}
                 <div class="info">
                     <p><strong>生成日期：</strong>${new Date().toLocaleString('zh-TW')}</p>
                     <p><strong>店舖總數：</strong>${totalStores} 間</p>
@@ -5769,22 +5833,26 @@ class SafetyStockCalculator {
                 : '<span class="qr-badge qr-badge-mo">MO</span>';
             const classBadge = `<span class="qr-badge qr-badge-${store.Class.toLowerCase()}">${store.Class}</span>`;
             const saleNote = getSaleStoreNote(store.Site);
+            const omConsult = isOmConsultStore(store.Site);
+            const omConsultMark = omConsult
+                ? `<span class="qr-om-consult-badge" title="${escapeHtml(getOmConsultTitle(store.Site))}">⚠️ 先問OM</span>`
+                : '';
             const specialMark = isSpecialAttentionStore(store)
                 ? (saleNote
-                    ? `<span class="qr-special-star qr-special-sale" title="${storeIconTitle(store)}">特</span>`
-                    : `<span class="qr-special-star" title="${specialAttentionTitle()}">★</span>`)
+                    ? `<span class="qr-special-star qr-special-sale" title="${escapeHtml(storeIconTitle(store))}">特</span>`
+                    : `<span class="qr-special-star" title="${escapeHtml(specialAttentionTitle())}">★</span>`)
                 : (saleNote
-                    ? `<span class="qr-special-star qr-special-sale" title="${storeIconTitle(store)}">特</span>`
+                    ? `<span class="qr-special-star qr-special-sale" title="${escapeHtml(storeIconTitle(store))}">特</span>`
                     : '');
             const searchHay = `${store.Site} ${store.Shop} ${store.OM || ''} ${store.Regional} ${store.Class} ${store.Size} ${store.Type || 'M'}`.toLowerCase();
 
             const firstAllocCell = firstAllocEnabled
                 ? `<td class="qr-cell-firstalloc${ss > 0 ? '' : ' is-zero'}" title="Safety Qty ${ss} × ${this.firstAllocPct}%（四捨五入）；Buyer 需自行開 STO / PO">${this.calcFirstAllocQty(ss)}</td>`
                 : '';
-            html += `<tr data-orig="${origIdx}" data-region="${escapeHtml(store.Regional)}" data-class="${escapeHtml(store.Class)}" data-type="${escapeHtml(store.Type || 'M')}" data-size="${escapeHtml(store.Size)}" data-om="${escapeHtml(store.OM || '')}" data-special="${isSpecialAttentionStore(store) ? '1' : '0'}" data-search="${escapeHtml(searchHay)}">
+            html += `<tr class="${omConsult ? 'qr-row-om-consult' : ''}" data-orig="${origIdx}" data-region="${escapeHtml(store.Regional)}" data-class="${escapeHtml(store.Class)}" data-type="${escapeHtml(store.Type || 'M')}" data-size="${escapeHtml(store.Size)}" data-om="${escapeHtml(store.OM || '')}" data-special="${isSpecialAttentionStore(store) ? '1' : '0'}" data-om-consult="${omConsult ? '1' : '0'}" data-search="${escapeHtml(searchHay)}">
                 <td><input type="checkbox" class="qr-chk" data-idx="${origIdx}" aria-label="選擇 ${escapeHtml(store.Shop)}" ${checked}></td>
                 <td>${specialMark}${escapeHtml(store.Site)}</td>
-                <td>${escapeHtml(store.Shop)}</td>
+                <td>${escapeHtml(store.Shop)}${omConsultMark}</td>
                 <td>${regionBadge}</td>
                 <td>${classBadge}</td>
                 <td>${escapeHtml(dimensionValue)}</td>
@@ -6107,7 +6175,10 @@ class SafetyStockCalculator {
                 'OM': store.OM || '',
                 'Safety Stock': ss,
                 'Carry': carry,
-                '需特別關注': isSpecialAttentionStore(store) ? '需特別關注' : ''
+                '需特別關注': [
+                    isSpecialAttentionStore(store) ? '需特別關注' : '',
+                    isOmConsultStore(store.Site) ? '⚠️ 先問OM' : ''
+                ].filter(Boolean).join('；')
             });
 
             if (!typeBucket[tc]) {
@@ -6185,6 +6256,7 @@ class SafetyStockCalculator {
             const status = ss > 0 ? 'RF' : 'ND';
             const notes = [];
             if (!isSelected) notes.push('未選擇');
+            if (isOmConsultStore(store.Site)) notes.push('⚠️ 先問OM');
             if (getSaleStoreNote(store.Site)) notes.push('特賣場');
             if (isSpecialAttentionStore(store)) notes.push('需特別關注');
             return {
@@ -6341,10 +6413,33 @@ class SafetyStockCalculator {
     initEasyMode() {
         this.ezLoadState();
         this.ezPopulateOmSelect();
+        this.ezRenderOmConsultHint();
         this.ezBindEvents();
         this.ezSyncInputsToUI();
         this.ezRenderExcludedUI();
         this.ezRecalculate();
+    }
+
+    // 「有無特定店舖不派？」步驟的重點提示（細字，不搶眼）：
+    // 提示 HB87 / HC72 / HB41 設定 Safety 或派貨前，最好先向相關 OM 查詢確認
+    ezRenderOmConsultHint() {
+        const el = document.getElementById('ezOmConsultHint');
+        if (!el) return;
+        const sites = getOmConsultSites();
+        if (sites.length === 0) {
+            el.style.display = 'none';
+            el.innerHTML = '';
+            return;
+        }
+        const items = sites.map(site => {
+            const store = this.getStoreBySite(site);
+            const shop = store ? store.Shop : '';
+            const reason = getOmConsultReason(site);
+            return `${site}${shop ? ' ' + shop : ''}${reason ? `（${reason}）` : ''}`;
+        });
+        el.innerHTML = `<span class="ez-om-consult-icon" aria-hidden="true">💡</span><strong>提示：</strong>${escapeHtml(items.join('、'))} — ${escapeHtml(getOmConsultNote())}`;
+        el.title = getOmConsultNote();
+        el.style.display = '';
     }
 
     ezGetScenarioMeta(days) {
@@ -7445,6 +7540,7 @@ class SafetyStockCalculator {
             const firstAllocQty = this.calcFirstAllocQty(safetyQty);
             const notes = [];
             if (isExcluded) notes.push('不派(已排除)');
+            if (isOmConsultStore(store.Site)) notes.push('⚠️ 先問OM');
             if (getSaleStoreNote(store.Site)) notes.push('特賣場');
             if (isSpecialAttentionStore(store)) notes.push('需特別關注');
 
@@ -7750,17 +7846,20 @@ class SafetyStockCalculator {
             const saleIcon = getSaleStoreNote(r.site)
                 ? ' <span title="特賣場：新產品一般無須派貨">🏷️</span>'
                 : '';
+            const omConsultIcon = isOmConsultStore(r.site)
+                ? ` <span class="ez-om-consult-badge" title="${escapeHtml(getOmConsultTitle(r.site))}">⚠️ 先問OM</span>`
+                : '';
             const firstAllocCell = firstAllocEnabled
                 ? `<td class="ez-cell-firstalloc${r.firstAllocQty > 0 ? '' : ' is-zero'}" title="${r.firstAllocQty > 0 ? `Safety Qty ${r.safetyQty} × ${this.firstAllocPct}%（四捨五入）；Buyer 需自行開 STO / PO` : '沒有 Safety Qty，無需首次派貨'}">${r.firstAllocQty > 0 ? r.firstAllocQty.toLocaleString() : '0'}</td>`
                 : '';
-            return `<tr class="${r.status === 'ND' ? 'ez-row-nd' : ''}">
+            return `<tr class="${r.status === 'ND' ? 'ez-row-nd' : ''}${isOmConsultStore(r.site) ? ' ez-row-om-consult' : ''}">
                 <td class="ez-cell-mono">${skuDisplay}</td>
                 <td class="ez-cell-mono">${escapeHtml(r.site)}</td>
                 <td class="ez-cell-qty">
                     <input type="number" min="0" step="1" class="ez-qty-input ${r.hasManual ? 'is-manual' : ''}${r.safetyQty === 1 ? ' is-one' : ''}" data-site="${escapeHtml(r.site)}" value="${r.safetyQty}" aria-label="${escapeHtml(r.site)} Safety Qty">
                 </td>
                 ${firstAllocCell}
-                <td>${escapeHtml(r.shop)}${saleIcon}${specialIcon}</td>
+                <td>${escapeHtml(r.shop)}${omConsultIcon}${saleIcon}${specialIcon}</td>
                 <td>${escapeHtml(r.typeLabel)}</td>
                 <td><strong>${escapeHtml(r.storeClass)}</strong></td>
                 <td>${badge}</td>
@@ -8078,6 +8177,9 @@ class SafetyStockCalculator {
             ['總店舖數', this.ezRows.length],
             ['生成時間 (HK)', hkTime]
         );
+        if (getOmConsultSites().length > 0) {
+            summaryRows.push(['⚠️ 重點提示（先問OM）', getOmConsultReminderText()]);
+        }
         const wsSummary = XLSX.utils.aoa_to_sheet(summaryRows);
         wsSummary['!cols'] = [{ wch: 24 }, { wch: firstAllocEnabled ? 52 : 42 }];
         XLSX.utils.book_append_sheet(wb, wsSummary, '計算摘要');
@@ -8670,7 +8772,7 @@ class SafetyStockCalculator {
         sumTotal.push('', '', '', tot.rf, tot.nd, tot.one, '');
         var summaryAoa = [
             ['New SKU Safety Stock — 多 SKU 計算摘要'],
-            ['⚠️ 重要提示：此工具僅協助計算，並非直接申請！Buyer 更改 Safety Stock 必須於 X:/to RP team 填寫並提交申請表。'],
+            ['⚠️ 重要提示：此工具僅協助計算，並非直接申請！Buyer 更改 Safety Stock 必須於 X:/to RP team 填寫並提交申請表。' + (getOmConsultReminderText() ? '  ' + getOmConsultReminderText() : '')],
             [],
             sumHeader
         ].concat(sumRows, [sumTotal, [], ['生成時間 (HK)', hkTime],

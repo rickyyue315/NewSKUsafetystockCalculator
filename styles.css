@@ -6309,3 +6309,78 @@ td.total-highlight {
     .em-head-actions { width: 100%; }
     .em-export-bar .btn { flex: 1; }
 }
+
+/* 簡易模式「有無特定店舖不派？」的重點提示（細字，不搶眼） */
+.ez-om-consult-hint {
+    margin: 6px 0 0;
+    font-size: 0.82rem;
+    line-height: 1.5;
+    color: #b45309;
+    font-weight: 500;
+}
+.ez-om-consult-hint strong { font-weight: 700; }
+.ez-om-consult-icon { margin-right: 2px; }
+[data-theme="dark"] .ez-om-consult-hint { color: #fbbf24; }
+
+/* ==================== 重點提示店舖（HB87 / HC72 / HB41：先問 OM）標記 ==================== */
+/* 店鋪清單／OM 面板／快速報表／簡易模式／明細表的重點標記 */
+.store-item.store-item-om-consult {
+    border-left: 4px solid #f59e0b;
+    background: rgba(254, 243, 199, 0.35);
+}
+.store-om-consult-flag,
+.om-store-om-consult-flag,
+.qr-om-consult-badge,
+.ez-om-consult-badge,
+.detail-om-consult-flag {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    padding: 1px 6px;
+    border-radius: 999px;
+    background: #fef3c7;
+    border: 1px solid #d97706;
+    color: #92400e;
+    font-size: 0.72em;
+    font-weight: 800;
+    line-height: 1.35;
+    white-space: nowrap;
+    vertical-align: middle;
+}
+.detail-om-consult-flag,
+.ez-om-consult-badge,
+.qr-om-consult-badge { margin-left: 4px; }
+.om-store-item.om-store-item-om-consult {
+    border-color: #f59e0b;
+    background: rgba(254, 243, 199, 0.28);
+}
+.ez-table tbody tr.ez-row-om-consult > td:first-child {
+    box-shadow: inset 4px 0 0 #f59e0b;
+}
+.qr-table tbody tr.qr-row-om-consult td {
+    background-color: rgba(254, 243, 199, 0.35);
+}
+.qr-table tbody tr.qr-row-om-consult:hover td {
+    background-color: rgba(253, 230, 138, 0.45);
+}
+
+/* 深色主題 */
+[data-theme="dark"] .store-item.store-item-om-consult,
+[data-theme="dark"] .om-store-item.om-store-item-om-consult {
+    background: rgba(245, 158, 11, 0.12);
+}
+[data-theme="dark"] .store-om-consult-flag,
+[data-theme="dark"] .om-store-om-consult-flag,
+[data-theme="dark"] .qr-om-consult-badge,
+[data-theme="dark"] .ez-om-consult-badge,
+[data-theme="dark"] .detail-om-consult-flag {
+    background: #3b2a12;
+    border-color: #b45309;
+    color: #fbbf24;
+}
+[data-theme="dark"] .qr-table tbody tr.qr-row-om-consult td {
+    background-color: rgba(245, 158, 11, 0.14);
+}
+[data-theme="dark"] .qr-table tbody tr.qr-row-om-consult:hover td {
+    background-color: rgba(245, 158, 11, 0.22);
+}
