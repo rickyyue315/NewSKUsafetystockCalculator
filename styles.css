@@ -6384,3 +6384,39 @@ td.total-highlight {
 [data-theme="dark"] .qr-table tbody tr.qr-row-om-consult:hover td {
     background-color: rgba(245, 158, 11, 0.22);
 }
+
+/* 一鍵不派：特賣場 (HB41)／邊境店舖 (HB87, HC72) 高亮按鈕（紫色，與已選擇的紅色區分） */
+.ez-shortcut-btn.ez-shortcut-highlight {
+    background: #ede9fe;
+    border-color: #8b5cf6;
+    color: #5b21b6;
+    font-weight: 700;
+}
+.ez-shortcut-btn.ez-shortcut-highlight:hover {
+    background: #ddd6fe;
+    border-color: #7c3aed;
+    color: #4c1d95;
+}
+/* 已選擇（active）沿用全站一致的紅色，與未選的紫色明顯區分 */
+.ez-shortcut-btn.ez-shortcut-highlight.active {
+    background: #fee2e2;
+    border-color: #ef4444;
+    color: #991b1b;
+    box-shadow: 0 0 0 2px rgba(239, 68, 68, 0.22);
+}
+[data-theme="dark"] .ez-shortcut-btn.ez-shortcut-highlight {
+    background: rgba(139, 92, 246, 0.18);
+    border-color: #8b5cf6;
+    color: #ddd6fe;
+}
+[data-theme="dark"] .ez-shortcut-btn.ez-shortcut-highlight:hover {
+    background: rgba(139, 92, 246, 0.28);
+    border-color: #a78bfa;
+    color: #ede9fe;
+}
+[data-theme="dark"] .ez-shortcut-btn.ez-shortcut-highlight.active {
+    background: var(--dk-danger-surface);
+    border-color: #ef4444;
+    color: var(--dk-danger-light);
+    box-shadow: 0 0 0 2px rgba(239, 68, 68, 0.28);
+}

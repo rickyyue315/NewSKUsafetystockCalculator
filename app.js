@@ -1096,9 +1096,6 @@ class SafetyStockCalculator {
         document.getElementById('clearFiltersBtn')?.addEventListener('click', () => this.clearFilters());
         document.getElementById('resetCustomStockBtn')?.addEventListener('click', () => this.resetCustomStoreStock());
 
-        // OM 店鋪清單面板關閉按鈕
-        document.getElementById('closeOmPanel')?.addEventListener('click', () => this.closeOmStoresPanel());
-
         // 分類及動態 OM 篩選按鈕：使用事件委派，確保每個按鈕只觸發一次
         const filterContainer = document.querySelector('.category-filters');
         if (filterContainer && !this._filterEventsBound) {
@@ -3816,7 +3813,7 @@ class SafetyStockCalculator {
         
         this.results.forEach((result, index) => {
             const store = this.storeMap.get(result.code);
-            const om = store ? store.OM : '';
+            const om = (store && store.OM) ? store.OM : '未分配';
             const storeSize = store?.Size || result.size;
             const typeForFormula = mode === 'mode2' ? 'M' : (store?.Type || result.type || 'M');
             const sizeForFormula = mode === 'mode3' ? 'M' : storeSize;
@@ -3881,28 +3878,33 @@ class SafetyStockCalculator {
         // 設置公式屬性，使其被識別為公式（靜態數值欄保留原快取值，與網頁一致）
         detailData.forEach((row, idx) => {
             if (idx >= 4) { // 跳過標題行
+                const res = this.results[idx - 4];
+                const cachedSs = res ? res.safetyStock : 0;
                 // Safety Stock列：字串才是公式；數字是個別店鋪自訂靜態值，不設公式
                 if (typeof row[6] === 'string' && row[6]) {
                     const cellRef = XLSX.utils.encode_cell({ r: idx, c: 6 });
                     if (wsDetail[cellRef]) {
+                        wsDetail[cellRef].t = 'n';
                         wsDetail[cellRef].f = row[6]; // 設置為公式
-                        wsDetail[cellRef].v = 0; // 暫時設置值為0（打開時會計算）
+                        wsDetail[cellRef].v = cachedSs;
                     }
                 }
                 // Carry列：一律為活公式
                 if (typeof row[7] === 'string' && row[7]) {
                     const carryRef = XLSX.utils.encode_cell({ r: idx, c: 7 });
                     if (wsDetail[carryRef]) {
+                        wsDetail[carryRef].t = 's';
                         wsDetail[carryRef].f = row[7];
-                        wsDetail[carryRef].v = '';
+                        wsDetail[carryRef].v = cachedSs > 0 ? 'Y' : 'FALSE';
                     }
                 }
                 // 首次派貨 Qty 列（K）：ROUND(Safety Stock × 比例, 0)
                 if (formulaFirstAllocEnabled && typeof row[10] === 'string' && row[10]) {
                     const faRef = XLSX.utils.encode_cell({ r: idx, c: 10 });
                     if (wsDetail[faRef]) {
+                        wsDetail[faRef].t = 'n';
                         wsDetail[faRef].f = row[10];
-                        wsDetail[faRef].v = 0;
+                        wsDetail[faRef].v = this.calcFirstAllocQty(cachedSs);
                     }
                 }
             }
@@ -3973,36 +3975,42 @@ class SafetyStockCalculator {
                 // 店舖數量列
                 const countCellRef = XLSX.utils.encode_cell({ r: idx, c: 4 });
                 if (wsSummary[countCellRef]) {
+                    wsSummary[countCellRef].t = 'n';
                     wsSummary[countCellRef].f = row[4];
                     wsSummary[countCellRef].v = 0;
                 }
                 // Safety Stock列
                 const ssCellRef = XLSX.utils.encode_cell({ r: idx, c: 5 });
                 if (wsSummary[ssCellRef]) {
+                    wsSummary[ssCellRef].t = 'n';
                     wsSummary[ssCellRef].f = row[5];
                     wsSummary[ssCellRef].v = 0;
                 }
                 // ALL SHOP QTY列
                 const qtyRefCell = XLSX.utils.encode_cell({ r: idx, c: 6 });
                 if (wsSummary[qtyRefCell]) {
+                    wsSummary[qtyRefCell].t = 'n';
                     wsSummary[qtyRefCell].f = row[6];
                     wsSummary[qtyRefCell].v = 0;
                 }
                 // Carry列
                 const carryCellRef = XLSX.utils.encode_cell({ r: idx, c: 7 });
                 if (wsSummary[carryCellRef]) {
+                    wsSummary[carryCellRef].t = 's';
                     wsSummary[carryCellRef].f = row[7];
-                    wsSummary[carryCellRef].v = false;
+                    wsSummary[carryCellRef].v = '';
                 }
             } else if (idx === 4 + this.summaryResults.length + 1) {
                 // 總計行
                 const totalCountRef = XLSX.utils.encode_cell({ r: idx, c: 4 });
                 if (wsSummary[totalCountRef]) {
+                    wsSummary[totalCountRef].t = 'n';
                     wsSummary[totalCountRef].f = row[4];
                     wsSummary[totalCountRef].v = 0;
                 }
                 const totalSsRef = XLSX.utils.encode_cell({ r: idx, c: 6 });
                 if (wsSummary[totalSsRef]) {
+                    wsSummary[totalSsRef].t = 'n';
                     wsSummary[totalSsRef].f = row[6];
                     wsSummary[totalSsRef].v = 0;
                 }
@@ -4096,12 +4104,13 @@ class SafetyStockCalculator {
         // 設置公式屬性
         omSummaryDataFormulas.forEach((row, idx) => {
             if (idx >= 4 && idx < 4 + omSummary.length) {
-                // 各種需要公式的列
+                // 各種需要公式的列（第 6 欄 Carry 為字串公式，其餘皆為數值公式）
                 [2, 3, 4, 5, 6, 7, 8, 9, 10].forEach(col => {
                     const cellRef = XLSX.utils.encode_cell({ r: idx, c: col });
                     if (wsOmSummary[cellRef] && row[col]) {
+                        wsOmSummary[cellRef].t = col === 6 ? 's' : 'n';
                         wsOmSummary[cellRef].f = row[col];
-                        wsOmSummary[cellRef].v = (col === 5 || col === 6) ? '0%' : 0;
+                        wsOmSummary[cellRef].v = col === 6 ? '' : 0;
                     }
                 });
             } else if (idx === 4 + omSummary.length + 1) {
@@ -4109,6 +4118,7 @@ class SafetyStockCalculator {
                 [2, 4].forEach(col => {
                     const cellRef = XLSX.utils.encode_cell({ r: idx, c: col });
                     if (wsOmSummary[cellRef] && row[col]) {
+                        wsOmSummary[cellRef].t = 'n';
                         wsOmSummary[cellRef].f = row[col];
                         wsOmSummary[cellRef].v = 0;
                     }
@@ -4630,12 +4640,32 @@ class SafetyStockCalculator {
                     this.storeMap.set(store.Site, store);
                 });
                 this.selectedStores = [];
+                // 同步清理簡易計算中已不存在的店鋪設定並刷新全部相關介面
+                const validSiteSet = new Set(this.stores.map(s => s.Site));
+                this.ezExcludedSites = new Set(Array.from(this.ezExcludedSites).filter(site => validSiteSet.has(site)));
+                const nextManual = {};
+                Object.keys(this.ezManualOverrides || {}).forEach(site => {
+                    if (validSiteSet.has(site)) nextManual[site] = this.ezManualOverrides[site];
+                });
+                this.ezManualOverrides = nextManual;
+                const totalEl = document.getElementById('ezTotalStoreCount');
+                if (totalEl) totalEl.textContent = String(this.stores.length);
+
                 this.clearFilters();
                 this.renderOmFilterButtons();
                 this.renderOmScopeButtons();
                 this.qrPopulateOmFilter();
                 this.renderStores();
                 this.renderStoresSourceInfo();
+                this.ezPopulateOmSelect();
+                this.ezRenderOmConsultHint();
+                this.ezRenderExcludedUI();
+                this.ezRecalculate();
+                this.ezSaveState();
+                if (document.getElementById('qrTableBody')) {
+                    this.renderQuickReport();
+                }
+                if (typeof this._onStoresUpdated === 'function') this._onStoresUpdated();
                 this.scheduleAutoCalculate();
                 this.saveToLocalStorage();
                 alert(`店鋪名單更新成功！共 ${parsed.stores.length} 間店鋪。`);
@@ -4693,26 +4723,37 @@ class SafetyStockCalculator {
     // 驗證管理員密碼
     async verifyAdminPassword() {
         const passwordInput = document.getElementById('adminPassword');
+        if (!passwordInput) return;
         const password = passwordInput.value.trim();
 
-        const encoder = new TextEncoder();
-        const data = encoder.encode(password + '_sasa_admin_salt');
-        const hashBuffer = await crypto.subtle.digest('SHA-256', data);
-        const hashArray = Array.from(new Uint8Array(hashBuffer));
-        const hashHex = hashArray.map(b => b.toString(16).padStart(2, '0')).join('');
+        if (!window.crypto || !window.crypto.subtle) {
+            this.showToast('⚠️ 瀏覽器在非安全連線（HTTP）下停用了加密驗證，請改用 HTTPS 或 localhost 開啟');
+            return;
+        }
 
-        const ADMIN_PASSWORD_HASH = '18c6390a3e189277c6f18c9602de2aa1116bdf40464008fdb56f2c7fd05f348f';
+        try {
+            const encoder = new TextEncoder();
+            const data = encoder.encode(password + '_sasa_admin_salt');
+            const hashBuffer = await window.crypto.subtle.digest('SHA-256', data);
+            const hashArray = Array.from(new Uint8Array(hashBuffer));
+            const hashHex = hashArray.map(b => b.toString(16).padStart(2, '0')).join('');
 
-        if (hashHex === ADMIN_PASSWORD_HASH) {
-            this._adminVerified = true;
-            document.getElementById('passwordLock').style.display = 'none';
-            document.getElementById('unlockedContent').style.display = 'block';
-            passwordInput.value = '';
-            this.showToast('✅ 管理員權限已確認');
-        } else {
-            this.showToast('❌ 密碼錯誤，請重試');
-            passwordInput.value = '';
-            passwordInput.focus();
+            const ADMIN_PASSWORD_HASH = '18c6390a3e189277c6f18c9602de2aa1116bdf40464008fdb56f2c7fd05f348f';
+
+            if (hashHex === ADMIN_PASSWORD_HASH) {
+                this._adminVerified = true;
+                document.getElementById('passwordLock').style.display = 'none';
+                document.getElementById('unlockedContent').style.display = 'block';
+                passwordInput.value = '';
+                this.showToast('✅ 管理員權限已確認');
+            } else {
+                this.showToast('❌ 密碼錯誤，請重試');
+                passwordInput.value = '';
+                passwordInput.focus();
+            }
+        } catch (err) {
+            console.error('密碼驗證失敗:', err);
+            this.showToast('❌ 無法進行密碼驗證，請改用 HTTPS 或 localhost 開啟');
         }
     }
 
@@ -6753,6 +6794,7 @@ class SafetyStockCalculator {
                 });
                 this.ezSaveState();
                 this.ezRenderTable();
+                if (typeof this._onEzSkuChange === 'function') this._onEzSkuChange();
             });
         };
         bindSkuSync('ezSkuInput');
@@ -6802,6 +6844,7 @@ class SafetyStockCalculator {
             const raw = parseInt(e.target.value, 10);
             if (!Number.isFinite(raw) || raw < 1) return;
             const days = Math.min(90, Math.max(1, raw));
+            if (raw !== days) e.target.value = String(days);
             this.ezDays = days;
             const isPreset = [5, 7, 10, 14].includes(days);
             document.querySelectorAll('#ezScenarioGrid .ez-scenario-card').forEach(c => {
@@ -7501,6 +7544,7 @@ class SafetyStockCalculator {
         this.ezRenderExcludedUI();
         this.syncFirstAllocControls();
         this.refreshFirstAllocViews();
+        if (typeof this._onEzReset === 'function') this._onEzReset();
         this.ezShowToast('↺ 已重設所有輸入，回復預設狀態（7 日、全派、首次派貨關閉）');
     }
 
@@ -7937,9 +7981,10 @@ class SafetyStockCalculator {
             lines.push(row.map(esc).join(','));
         });
         if (firstAllocEnabled) {
+            const actualTotal = this.ezRows.reduce((sum, r) => sum + (Number(r.safetyQty) || 0), 0);
             const totalFirstAlloc = this.ezRows.reduce((sum, r) => sum + r.firstAllocQty, 0);
             lines.push('');
-            lines.push(['合計', '', '', totalFirstAlloc, '', '', '', '', '', '', '', `⚠️ 首次派貨需由 Buyer 自行開 STO/PO（比例 ${this.firstAllocPct}%）`].map(esc).join(','));
+            lines.push(['合計', '', actualTotal, totalFirstAlloc, '', '', '', '', '', '', '', `⚠️ 首次派貨需由 Buyer 自行開 STO/PO（比例 ${this.firstAllocPct}%）`].map(esc).join(','));
         }
         const csv = '\uFEFF' + lines.join('\r\n');
         const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
@@ -8571,6 +8616,19 @@ class SafetyStockCalculator {
         if (state.editingId) {
             var i = findIdx(state.editingId);
             if (i >= 0) {
+                var dupOther = -1;
+                for (var j = 0; j < state.staged.length; j++) {
+                    if (j !== i && state.staged[j].sku && state.staged[j].sku.toLowerCase() === cfg.sku.toLowerCase()) {
+                        dupOther = j;
+                        break;
+                    }
+                }
+                if (dupOther >= 0) {
+                    toast('⚠️ SKU ' + cfg.sku + ' 已存在於暫存 #' + (dupOther + 1) + '，請改用不同 SKU 或先刪除重複項目');
+                    var dupSkuEl = el('ezSkuInput');
+                    if (dupSkuEl) dupSkuEl.focus();
+                    return;
+                }
                 snap.id = state.staged[i].id;
                 state.staged[i] = snap;
                 toast('💾 已更新暫存 #' + (i + 1) + '（SKU ' + cfg.sku + '）');
@@ -8819,7 +8877,7 @@ class SafetyStockCalculator {
             omData.forEach(function (o) { sum += o.per[di]; });
             return sum;
         });
-        omRows.push(['合計'].concat(omColSums, [grand, '100%']));
+        omRows.push(['合計'].concat(omColSums, [grand, grand > 0 ? '100%' : '0%']));
         var omCols = [{ wch: 16 }];
         drafts.forEach(function () { omCols.push({ wch: 16 }); });
         omCols.push({ wch: 16 }, { wch: 9 });
@@ -8927,11 +8985,6 @@ class SafetyStockCalculator {
 
         var editingIdx = state.editingId ? findIdx(state.editingId) : -1;
         if (state.editingId && editingIdx < 0) {
-            state.editingId = null;
-            editingIdx = -1;
-        }
-        // 如果表單已被清空／重設，自動退出編輯狀態（編輯中 getExportDrafts 會把當前表單併入暫存列，故直接檢查表單快照）
-        if (editingIdx >= 0 && !currentDraftSnap()) {
             state.editingId = null;
             editingIdx = -1;
         }
@@ -9100,6 +9153,20 @@ class SafetyStockCalculator {
             var out = origRecalc();
             schedulePanelRender();
             return out;
+        };
+        calc._onEzSkuChange = function () {
+            schedulePanelRender();
+        };
+        calc._onEzReset = function () {
+            if (state.editingId) {
+                state.editingId = null;
+            }
+            schedulePanelRender();
+        };
+        calc._onStoresUpdated = function () {
+            storeMap = {};
+            calc.stores.forEach(function (s) { storeMap[s.Site] = s; });
+            schedulePanelRender();
         };
 
         var saved = loadStored();
