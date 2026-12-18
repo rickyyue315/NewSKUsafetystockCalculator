@@ -46,13 +46,7 @@
             </div>
         </header>
 
-        <!-- 分頁切換導航 -->
-        <nav class="tab-navigation">
-            <button class="tab-btn active" data-tab="easy">⚡ 簡易計算（推薦）</button>
-            <button class="tab-btn" data-tab="calculator">⚙️ 進階設定與對照表</button>
-            <button class="tab-btn" data-tab="quickReport">📊 快速報表</button>
-        </nav>
-
+        <!-- 只保留「⚡ 簡易計算（推薦）」單一模式；其餘兩個分頁已停用（見下方 hidden legacy panels） -->
         <div class="advanced-only-bar" id="advancedOnlyBar" style="display:none;">
             <div class="mode-switcher" id="modeSwitcher">
                 <div class="mode-title">🧭 計算模式</div>
@@ -453,8 +447,8 @@
             </div>
         </div><!-- /tab-easy -->
 
-        <!-- ===== 分頁：進階設定與對照表（原有完整計算器）===== -->
-        <div class="tab-panel" id="tab-calculator">
+        <!-- ===== 已停用分頁：進階設定與對照表（保留隱藏 DOM 供簡易計算引擎沿用，不顯示）===== -->
+        <div class="tab-panel" id="tab-calculator" aria-hidden="true">
             <!-- Safety Stock 對照表 -->
             <section class="section matrix-section">
                 <h2>📋 Safety Stock 對照表</h2>
@@ -1051,8 +1045,8 @@ MA01,澳門廣場,MO,B,,M,,
             </section>
         </div><!-- /tab-calculator -->
 
-        <!-- ===== 分頁：快速報表 ===== -->
-        <div class="tab-panel" id="tab-quickReport">
+        <!-- ===== 已停用分頁：快速報表（保留隱藏 DOM 供既有程式沿用，不顯示）===== -->
+        <div class="tab-panel" id="tab-quickReport" aria-hidden="true">
             <section class="section qr-section">
                 <h2>📊 快速報表 — 按對照表原值一鍵產出 Excel</h2>
                 <p class="hint">直接套用對照表數值（可即時微調個別店舖），篩選店舖後一鍵複製 RF 剪貼欄或匯出 Excel（未勾選或 0 件自動標記 ND）</p>
