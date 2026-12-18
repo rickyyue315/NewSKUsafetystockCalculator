@@ -3186,7 +3186,7 @@ class SafetyStockCalculator {
                 <td style="text-align:center"><strong>${totalStores}</strong></td>
                 <td></td>
                 <td style="text-align:center" class="total-highlight"><strong>${totalSS}</strong></td>
-                <td style="text-align:center">100%</td>
+                <td style="text-align:center">${totalSS > 0 ? '100%' : '0%'}</td>
                 <td></td>
             </tr>
         `;
@@ -3515,7 +3515,7 @@ class SafetyStockCalculator {
             omTotalSS += om.totalSS;
         });
         
-        csv += `\nTOTAL:,,${omTotalStores},,${omTotalSS},100%,,,\n`;
+        csv += `\nTOTAL:,,${omTotalStores},,${omTotalSS},${omTotalSS > 0 ? '100%' : '0%'},,,\n`;
         
         const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
         this.downloadBlob(blob, this.generateFileName('safetystock', 'csv'));
@@ -3697,7 +3697,7 @@ class SafetyStockCalculator {
 
         // 添加總計行
         omSummaryData.push([]);
-        omSummaryData.push(['TOTAL:', '', omTotalStores, '', omTotalSS, '100%', '', '', '', '', '']);
+        omSummaryData.push(['TOTAL:', '', omTotalStores, '', omTotalSS, omTotalSS > 0 ? '100%' : '0%', '', '', '', '', '']);
 
         const wsOmSummary = XLSX.utils.aoa_to_sheet(omSummaryData);
         
@@ -3969,50 +3969,56 @@ class SafetyStockCalculator {
             { wch: 10 }   // Carry
         ];
 
-        // 設置公式屬性
+        // 設置公式屬性（同時寫入正確快取值，讓不重新計算的檢視器/預覽也顯示與網頁一致）
         summaryDataFormulas.forEach((row, idx) => {
             if (idx >= 4 && idx < 4 + this.summaryResults.length) {
+                const sres = this.summaryResults[idx - 4] || {};
+                const cachedCount = Number(sres.storeCount) || 0;
+                const cachedSs = Number(sres.displaySs ?? sres.safetyStock) || 0;
+                const cachedQty = Number(sres.allShopQty) || 0;
                 // 店舖數量列
                 const countCellRef = XLSX.utils.encode_cell({ r: idx, c: 4 });
                 if (wsSummary[countCellRef]) {
                     wsSummary[countCellRef].t = 'n';
                     wsSummary[countCellRef].f = row[4];
-                    wsSummary[countCellRef].v = 0;
+                    wsSummary[countCellRef].v = cachedCount;
                 }
                 // Safety Stock列
                 const ssCellRef = XLSX.utils.encode_cell({ r: idx, c: 5 });
                 if (wsSummary[ssCellRef]) {
                     wsSummary[ssCellRef].t = 'n';
                     wsSummary[ssCellRef].f = row[5];
-                    wsSummary[ssCellRef].v = 0;
+                    wsSummary[ssCellRef].v = cachedSs;
                 }
                 // ALL SHOP QTY列
                 const qtyRefCell = XLSX.utils.encode_cell({ r: idx, c: 6 });
                 if (wsSummary[qtyRefCell]) {
                     wsSummary[qtyRefCell].t = 'n';
                     wsSummary[qtyRefCell].f = row[6];
-                    wsSummary[qtyRefCell].v = 0;
+                    wsSummary[qtyRefCell].v = cachedQty;
                 }
                 // Carry列
                 const carryCellRef = XLSX.utils.encode_cell({ r: idx, c: 7 });
                 if (wsSummary[carryCellRef]) {
                     wsSummary[carryCellRef].t = 's';
                     wsSummary[carryCellRef].f = row[7];
-                    wsSummary[carryCellRef].v = '';
+                    wsSummary[carryCellRef].v = cachedQty > 0 ? 'Y' : 'FALSE';
                 }
             } else if (idx === 4 + this.summaryResults.length + 1) {
                 // 總計行
+                const cachedTotalStores = this.results.length;
+                const cachedTotalQty = this.summaryResults.reduce((sum, r) => sum + (Number(r.allShopQty) || 0), 0);
                 const totalCountRef = XLSX.utils.encode_cell({ r: idx, c: 4 });
                 if (wsSummary[totalCountRef]) {
                     wsSummary[totalCountRef].t = 'n';
                     wsSummary[totalCountRef].f = row[4];
-                    wsSummary[totalCountRef].v = 0;
+                    wsSummary[totalCountRef].v = cachedTotalStores;
                 }
                 const totalSsRef = XLSX.utils.encode_cell({ r: idx, c: 6 });
                 if (wsSummary[totalSsRef]) {
                     wsSummary[totalSsRef].t = 'n';
                     wsSummary[totalSsRef].f = row[6];
-                    wsSummary[totalSsRef].v = 0;
+                    wsSummary[totalSsRef].v = cachedTotalQty;
                 }
             }
         });
@@ -4069,6 +4075,7 @@ class SafetyStockCalculator {
         });
 
         // 添加總計行（含公式）
+        const omGrandTotalSS = omSummary.reduce((sum, om) => sum + (Number(om.totalSS) || 0), 0);
         omSummaryDataFormulas.push([]);
         omSummaryDataFormulas.push([
             'TOTAL:',
@@ -4076,7 +4083,7 @@ class SafetyStockCalculator {
             `SUM('OM彙總'!C5:C${4 + omSummary.length})`,
             '',
             `SUM('OM彙總'!E5:E${4 + omSummary.length})`,
-            '100%',
+            omGrandTotalSS > 0 ? '100%' : '0%',
             '',
             '',
             '',
@@ -4101,26 +4108,41 @@ class SafetyStockCalculator {
             { wch: 10 }   // D類店
         ];
 
-        // 設置公式屬性
+        // 設置公式屬性（同時寫入正確快取值，讓不重新計算的檢視器/預覽也顯示與網頁一致）
         omSummaryDataFormulas.forEach((row, idx) => {
             if (idx >= 4 && idx < 4 + omSummary.length) {
+                const om = omSummary[idx - 4] || {};
+                const cachedOm = {
+                    2: Number(om.storeCount) || 0,
+                    3: Number(om.avgSS) || 0,
+                    4: Number(om.totalSS) || 0,
+                    5: Number(om.percentage) || 0,
+                    6: (Number(om.totalSS) || 0) > 0 ? 'Y' : 'FALSE',
+                    7: Number(om.categoryCount && om.categoryCount.A) || 0,
+                    8: Number(om.categoryCount && om.categoryCount.B) || 0,
+                    9: Number(om.categoryCount && om.categoryCount.C) || 0,
+                    10: Number(om.categoryCount && om.categoryCount.D) || 0
+                };
                 // 各種需要公式的列（第 6 欄 Carry 為字串公式，其餘皆為數值公式）
                 [2, 3, 4, 5, 6, 7, 8, 9, 10].forEach(col => {
                     const cellRef = XLSX.utils.encode_cell({ r: idx, c: col });
                     if (wsOmSummary[cellRef] && row[col]) {
                         wsOmSummary[cellRef].t = col === 6 ? 's' : 'n';
                         wsOmSummary[cellRef].f = row[col];
-                        wsOmSummary[cellRef].v = col === 6 ? '' : 0;
+                        wsOmSummary[cellRef].v = cachedOm[col];
                     }
                 });
             } else if (idx === 4 + omSummary.length + 1) {
                 // 總計行
+                const cachedOmStores = omSummary.reduce((sum, om) => sum + (Number(om.storeCount) || 0), 0);
+                const cachedOmTotalSs = omSummary.reduce((sum, om) => sum + (Number(om.totalSS) || 0), 0);
+                const cachedOmTotal = { 2: cachedOmStores, 4: cachedOmTotalSs };
                 [2, 4].forEach(col => {
                     const cellRef = XLSX.utils.encode_cell({ r: idx, c: col });
                     if (wsOmSummary[cellRef] && row[col]) {
                         wsOmSummary[cellRef].t = 'n';
                         wsOmSummary[cellRef].f = row[col];
-                        wsOmSummary[cellRef].v = 0;
+                        wsOmSummary[cellRef].v = cachedOmTotal[col];
                     }
                 });
             }
@@ -6165,7 +6187,7 @@ class SafetyStockCalculator {
                 const avgOm = om.count > 0 ? Math.round(om.totalSS / om.count) : 0;
                 h += `<tr><td>${escapeHtml(om.name)}</td><td>${om.count}</td><td>${om.totalSS}</td><td>${avgOm}</td><td>${pct}%</td></tr>`;
             });
-            h += `<tr class="qr-sub-total"><td>合計</td><td>${storeCount}</td><td>${totalSS}</td><td>${avg}</td><td>100%</td></tr>`;
+            h += `<tr class="qr-sub-total"><td>合計</td><td>${storeCount}</td><td>${totalSS}</td><td>${avg}</td><td>${totalSS > 0 ? '100%' : '0%'}</td></tr>`;
             omBody.innerHTML = h;
         }
     }
@@ -6285,7 +6307,7 @@ class SafetyStockCalculator {
             om['平均 SS'] = om['店鋪數'] > 0 ? Math.round(om['SS 總計'] / om['店鋪數']) : 0;
             om['佔比'] = totalSS > 0 ? ((om['SS 總計'] / totalSS) * 100).toFixed(1) + '%' : '0%';
         });
-        omData.push({ '營運經理': '合計', '店鋪數': visibleCheckedRows.length, 'SS 總計': totalSS, '平均 SS': visibleCheckedRows.length > 0 ? Math.round(totalSS / visibleCheckedRows.length) : 0, '佔比': '100%' });
+        omData.push({ '營運經理': '合計', '店鋪數': visibleCheckedRows.length, 'SS 總計': totalSS, '平均 SS': visibleCheckedRows.length > 0 ? Math.round(totalSS / visibleCheckedRows.length) : 0, '佔比': totalSS > 0 ? '100%' : '0%' });
 
         // ---- 建立 Excel（Sheet 1 統一剪貼友善格式：SKU | Site Code | Safety Qty | 店舖名稱 | 類別 | Class | RF/ND） ----
         const wb = XLSX.utils.book_new();
@@ -8243,7 +8265,7 @@ class SafetyStockCalculator {
             const pct = actualTotal > 0 ? ((item.qty / actualTotal) * 100).toFixed(1) + '%' : '0%';
             omAoa.push([item.om, item.rf, item.nd, item.qty, pct]);
         });
-        omAoa.push(['合計', rfCount, ndCount, actualTotal, '100%']);
+        omAoa.push(['合計', rfCount, ndCount, actualTotal, actualTotal > 0 ? '100%' : '0%']);
         const wsOm = XLSX.utils.aoa_to_sheet(omAoa);
         wsOm['!cols'] = [{ wch: 16 }, { wch: 14 }, { wch: 14 }, { wch: 16 }, { wch: 10 }];
         XLSX.utils.book_append_sheet(wb, wsOm, 'OM彙總');
@@ -8521,11 +8543,27 @@ class SafetyStockCalculator {
             excluded: cfg.excluded, bias: cfg.bias, manual: cfg.manual, rows: rowsFromCalc()
         };
     }
+    function skuKey(sku) {
+        return String(sku == null ? '' : sku).trim().toLowerCase();
+    }
+    /** 找出與 sku 相同（忽略大小寫／前後空白）的暫存索引；excludeIdx 用於編輯中排除自己 */
+    function findDuplicateSkuIndex(sku, excludeIdx) {
+        var key = skuKey(sku);
+        if (!key) return -1;
+        for (var i = 0; i < state.staged.length; i++) {
+            if (i === excludeIdx) continue;
+            if (skuKey(state.staged[i].sku) === key) return i;
+        }
+        return -1;
+    }
     function getExportDrafts() {
         var cur = currentDraftSnap();
         var editingIdx = state.editingId ? findIdx(state.editingId) : -1;
+        // 當前表單 SKU 與其他暫存重複（例如取消編輯後保留表單、或未按「更新暫存」就改 SKU）：
+        // 同一 SKU 只保留一筆，不把重複的當前表單再納入匯出，避免重複計數／重複欄位。
+        var curDupOther = cur ? findDuplicateSkuIndex(cur.sku, editingIdx) : -1;
         var list = state.staged.map(function (s, i) {
-            if (cur && i === editingIdx) {
+            if (cur && i === editingIdx && curDupOther < 0) {
                 // 編輯中：以當前表單（即時修改值）取代該筆暫存快照，
                 // 避免同一 SKU 同時以「暫存」及「當前表單」重複出現在匯出／複製清單
                 var live = Object.assign({}, cur, { id: s.id });
@@ -8533,7 +8571,9 @@ class SafetyStockCalculator {
             }
             return { source: 'staged', snap: s, stats: statsOfSnap(s) };
         });
-        if (cur && editingIdx < 0) list.push({ source: 'current', snap: cur, stats: statsOfSnap(cur) });
+        if (cur && editingIdx < 0 && curDupOther < 0) {
+            list.push({ source: 'current', snap: cur, stats: statsOfSnap(cur) });
+        }
         return list;
     }
 
@@ -8855,7 +8895,12 @@ class SafetyStockCalculator {
         drafts.forEach(function (d, di) {
             d.snap.rows.forEach(function (r) {
                 var om = String(r.om || '').trim() || '未分配';
-                if (omIdx[om] === undefined) return;
+                // 舊暫存或店鋪名單更新後可能出現現時店鋪清單沒有的 OM：
+                // 自動補上該 OM 欄位，不可略過，否則 OM 彙總合計會少於剪貼清單總數
+                if (omIdx[om] === undefined) {
+                    omIdx[om] = omData.length;
+                    omData.push({ om: om, per: drafts.map(function () { return 0; }), total: 0 });
+                }
                 omData[omIdx[om]].per[di] += r.safetyQty;
                 omData[omIdx[om]].total += r.safetyQty;
             });
@@ -8988,6 +9033,11 @@ class SafetyStockCalculator {
             state.editingId = null;
             editingIdx = -1;
         }
+        // 當前表單 SKU 與暫存重複（排除正在編輯的那一筆）：getExportDrafts 不會把它重複納入匯出
+        var curCfg = readCurrentConfig();
+        var dupStagedIdx = (curCfg.sku && curCfg.targetQty > 0)
+            ? findDuplicateSkuIndex(curCfg.sku, editingIdx)
+            : -1;
 
         var t = { qty: 0, target: 0, actual: 0, fa: 0, rf: 0, nd: 0 };
         stagedDrafts.forEach(function (d) {
@@ -9023,6 +9073,7 @@ class SafetyStockCalculator {
         h += '<div class="em-pills">';
         h += '<span class="em-pill">🗂 已暫存 ' + n + ' 個 SKU</span>';
         if (cur) h += '<span class="em-pill em-pill-amber">✏️ 當前表單 1 個（未暫存，匯出時自動納入）</span>';
+        else if (dupStagedIdx >= 0) h += '<span class="em-pill em-pill-amber" title="同一 SKU 只保留一筆；請按上方『覆蓋更新暫存』或改 SKU">⚠️ 當前表單 SKU 與暫存 #' + (dupStagedIdx + 1) + ' 重複，未計入匯出</span>';
         h += '<span class="em-pill em-pill-gray">月銷目標合計 ' + fmt(t.qty) + ' 件</span>';
         h += '<span class="em-pill em-pill-green">Safety 合計 ' + fmt(t.actual) + ' 件（目標 ' + fmt(t.target) + '）</span>';
         if (faOn) h += '<span class="em-pill em-pill-amber">🚚 首次派貨合計 ' + fmt(t.fa) + ' 件（' + pct + '%）</span>';
@@ -9102,6 +9153,10 @@ class SafetyStockCalculator {
                 addBtn.textContent = '💾 更新暫存 #' + (editingIdx + 1);
                 addBtn.classList.add('em-add-update');
                 addBtn.title = '用現有表單內容（連同不派店舖／偏重／手動改值）覆蓋暫存 #' + (editingIdx + 1);
+            } else if (dupStagedIdx >= 0) {
+                addBtn.textContent = '♻️ 覆蓋更新暫存 #' + (dupStagedIdx + 1);
+                addBtn.classList.add('em-add-update');
+                addBtn.title = 'SKU 已存在於暫存 #' + (dupStagedIdx + 1) + '（同一 SKU 只保留一筆）；按此會以當前表單內容覆蓋該筆暫存';
             } else {
                 addBtn.textContent = '➕ 加入暫存清單（多 SKU）';
                 addBtn.classList.remove('em-add-update');
