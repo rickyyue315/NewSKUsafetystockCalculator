@@ -8337,6 +8337,7 @@ class SafetyStockCalculator {
 
     var STORAGE_KEY = 'safetyStock_multiSku_v1';
     var state = { staged: [], editingId: null };
+    var _lastUndo = null;
     var calc = null;
     var storeMap = {};
     var _panelRaf = null;
@@ -8366,8 +8367,8 @@ class SafetyStockCalculator {
     }
 
     // ---------------- 首次派貨（全頁共用設定，同單 SKU 行為） ----------------
-    function faEnabled() { return Boolean(calc.firstAllocEnabled); }
-    function faPct() { return calc.firstAllocPct || 150; }
+    function faEnabled() { return Boolean(calc && calc.firstAllocEnabled); }
+    function faPct() { return (calc && calc.firstAllocPct) || 150; }
     function faQty(safetyQty) {
         if (!faEnabled()) return 0;
         var ss = Number(safetyQty) || 0;
@@ -8375,21 +8376,162 @@ class SafetyStockCalculator {
         return Math.round(ss * faPct() / 100);
     }
 
+    // ---------------- 淨化與純計算（不觸碰表單 DOM／localStorage） ----------------
+    function sanitizeExcluded(list) {
+        if (!Array.isArray(list)) return [];
+        var seen = {};
+        var out = [];
+        list.forEach(function (site) {
+            var s = String(site || '');
+            if (storeMap[s] && !seen[s]) {
+                seen[s] = true;
+                out.push(s);
+            }
+        });
+        return out;
+    }
+
+    function sanitizeManual(manual, excludedList) {
+        var out = {};
+        if (!manual || typeof manual !== 'object') return out;
+        var ex = {};
+        (excludedList || []).forEach(function (site) { ex[site] = true; });
+        Object.keys(manual).forEach(function (site) {
+            if (!storeMap[site] || ex[site]) return;
+            var v = Number(manual[site]);
+            if (isFinite(v) && v >= 0) out[site] = Math.round(v);
+        });
+        return out;
+    }
+
+    function cloneBias(b) {
+        b = b || {};
+        return {
+            region: Array.isArray(b.region) ? b.region.filter(function (v) { return v === 'HK' || v === 'MO'; }) : [],
+            class: Array.isArray(b.class) ? b.class.filter(function (v) { return ['A', 'B', 'C', 'D'].indexOf(v) >= 0; }) : [],
+            type: Array.isArray(b.type) ? b.type.filter(function (v) { return ['T', 'M', 'L'].indexOf(v) >= 0; }) : [],
+            size: Array.isArray(b.size) ? b.size.filter(function (v) { return ['XL', 'L', 'M', 'S', 'XS'].indexOf(v) >= 0; }) : [],
+            strength: [1.4, 1.75].indexOf(Number(b.strength)) >= 0 ? Number(b.strength) : 1.4
+        };
+    }
+
+    function buildBiasedMatrixFor(baseMatrix, bias) {
+        bias = cloneBias(bias);
+        if (biasIsDefault(bias)) return baseMatrix;
+        var boost = bias.strength || 1.4;
+        var regions = ['HK', 'MO'];
+        var categories = ['A', 'B', 'C', 'D'];
+        var types = ['T', 'M', 'L'];
+        var sizes = ['XL', 'L', 'M', 'S', 'XS'];
+        var rSet = new Set(bias.region);
+        var cSet = new Set(bias.class);
+        var tSet = new Set(bias.type);
+        var sSet = new Set(bias.size);
+        var result = {};
+        regions.forEach(function (region) {
+            result[region] = {};
+            var regionMul = rSet.has(region) ? boost : 1;
+            categories.forEach(function (cat) {
+                result[region][cat] = {};
+                var classMul = cSet.has(cat) ? boost : 1;
+                types.forEach(function (type) {
+                    result[region][cat][type] = {};
+                    var typeMul = tSet.has(type) ? boost : 1;
+                    sizes.forEach(function (size) {
+                        var sizeMul = sSet.has(size) ? boost : 1;
+                        var baseVal = (baseMatrix && baseMatrix[region] && baseMatrix[region][cat] &&
+                            baseMatrix[region][cat][type] && baseMatrix[region][cat][type][size]) || 0;
+                        result[region][cat][type][size] = baseVal * classMul * typeMul * sizeMul * regionMul;
+                    });
+                });
+            });
+        });
+        return result;
+    }
+
+    /** 依設定純計算店舖列（完全對齊 ezRecalculate 邏輯，不改動上方表單與 DOM） */
+    function computeRowsForConfig(cfg) {
+        var targetQty = Math.max(0, Math.round(Number(cfg.targetQty) || 0));
+        var days = Math.min(90, Math.max(1, Math.round(Number(cfg.days) || 7)));
+        var targetTotal = targetQty > 0 ? Math.round((targetQty / 30) * days) : 0;
+        var excluded = sanitizeExcluded(cfg.excluded);
+        var excludedSet = new Set(excluded);
+        var manual = sanitizeManual(cfg.manual, excluded);
+        var activeStores = calc.stores.filter(function (s) { return !excludedSet.has(s.Site); });
+        var baseMatrix = (calc.safetyStockMatrix && calc.safetyStockMatrix.HK)
+            ? calc.safetyStockMatrix
+            : SAFETY_STOCK_MATRIX;
+        var effectiveMatrix = buildBiasedMatrixFor(baseMatrix, cfg.bias);
+        var scaledMatrix = targetTotal > 0
+            ? calc.ezScaleMatrixForStores(effectiveMatrix, targetTotal, activeStores)
+            : {};
+
+        var rows = calc.stores.map(function (store) {
+            var isExcluded = excludedSet.has(store.Site);
+            var type = store.Type || 'M';
+            var autoQty = 0;
+            if (!isExcluded && targetTotal > 0) {
+                autoQty = (scaledMatrix && scaledMatrix[store.Regional] && scaledMatrix[store.Regional][store.Class] &&
+                    scaledMatrix[store.Regional][store.Class][type] && scaledMatrix[store.Regional][store.Class][type][store.Size]) || 0;
+            }
+            var hasManual = !isExcluded && Object.prototype.hasOwnProperty.call(manual, store.Site);
+            var safetyQty = Math.max(0, Math.round(Number(hasManual ? manual[store.Site] : autoQty) || 0));
+            var status = safetyQty > 0 ? 'RF' : 'ND';
+            var notes = [];
+            if (isExcluded) notes.push('不派(已排除)');
+            if (typeof isOmConsultStore === 'function' && isOmConsultStore(store.Site)) notes.push('⚠️ 先問OM');
+            if (typeof getSaleStoreNote === 'function' && getSaleStoreNote(store.Site)) notes.push('特賣場');
+            if (typeof isSpecialAttentionStore === 'function' && isSpecialAttentionStore(store)) notes.push('需特別關注');
+            return {
+                site: store.Site,
+                shop: store.Shop,
+                typeLabel: calc.ezFormatTypeLabel(type),
+                storeClass: store.Class,
+                status: status,
+                region: store.Regional,
+                size: store.Size,
+                om: store.OM || '',
+                safetyQty: safetyQty,
+                note: notes.join(' / ')
+            };
+        });
+        rows.sort(function (a, b) {
+            if (a.status !== b.status) return a.status === 'RF' ? -1 : 1;
+            return a.site.localeCompare(b.site);
+        });
+        return rows;
+    }
+
+    function cloneSnap(s) {
+        return {
+            id: s.id,
+            sku: s.sku,
+            targetQty: s.targetQty,
+            days: s.days,
+            excluded: (s.excluded || []).slice(),
+            bias: cloneBias(s.bias),
+            manual: Object.assign({}, s.manual || {}),
+            rows: (s.rows || []).map(function (r) { return Object.assign({}, r); }),
+            savedAt: s.savedAt
+        };
+    }
+
     // ---------------- 讀取當前表單設定（完整） ----------------
     function readCurrentConfig() {
+        var excluded = sanitizeExcluded(Array.from(calc.ezExcludedSites || []));
         return {
             sku: String(calc.ezSku || '').trim(),
-            targetQty: Math.max(0, Number(calc.ezTargetQty) || 0),
+            targetQty: Math.max(0, Math.round(Number(calc.ezTargetQty) || 0)),
             days: Math.min(90, Math.max(1, Math.round(Number(calc.ezDays) || 7))),
-            excluded: Array.from(calc.ezExcludedSites || []),
-            bias: {
+            excluded: excluded,
+            bias: cloneBias({
                 region: Array.from((calc.ezBias && calc.ezBias.region) || []),
                 class: Array.from((calc.ezBias && calc.ezBias.class) || []),
                 type: Array.from((calc.ezBias && calc.ezBias.type) || []),
                 size: Array.from((calc.ezBias && calc.ezBias.size) || []),
                 strength: Number(calc.ezBias && calc.ezBias.strength) || 1.4
-            },
-            manual: Object.assign({}, calc.ezManualOverrides || {})
+            }),
+            manual: sanitizeManual(calc.ezManualOverrides || {}, excluded)
         };
     }
 
@@ -8398,34 +8540,29 @@ class SafetyStockCalculator {
             return {
                 site: r.site, shop: r.shop, typeLabel: r.typeLabel, storeClass: r.storeClass,
                 status: r.status === 'RF' ? 'RF' : 'ND', region: r.region, size: r.size,
-                om: r.om || '', safetyQty: Math.max(0, Number(r.safetyQty) || 0), note: r.note || ''
+                om: r.om || '', safetyQty: Math.max(0, Math.round(Number(r.safetyQty) || 0)), note: r.note || ''
             };
         });
     }
 
-    function cloneBias(b) {
-        b = b || {};
-        return {
-            region: (b.region || []).slice(),
-            class: (b.class || []).slice(),
-            type: (b.type || []).slice(),
-            size: (b.size || []).slice(),
-            strength: [1.4, 1.75].indexOf(Number(b.strength)) >= 0 ? Number(b.strength) : 1.4
-        };
-    }
-
-    /** 用當前表單狀態（不重新計算）建立快照 */
-    function snapshotFromCalc(cfg) {
+    /** 用當前表單狀態建立快照（若 ezRows 與店鋪數不一致則自動重算） */
+    function snapshotFromCalc(cfg, usePure) {
         cfg = cfg || readCurrentConfig();
+        var excluded = sanitizeExcluded(cfg.excluded);
+        var manual = sanitizeManual(cfg.manual, excluded);
+        var bias = cloneBias(cfg.bias);
+        var rows = (!usePure && Array.isArray(calc.ezRows) && calc.ezRows.length === calc.stores.length)
+            ? rowsFromCalc()
+            : computeRowsForConfig({ targetQty: cfg.targetQty, days: cfg.days, excluded: excluded, bias: bias, manual: manual });
         return {
             id: uid(),
-            sku: cfg.sku || '',
-            targetQty: Number(cfg.targetQty) || 0,
-            days: Number(cfg.days) || 7,
-            excluded: (cfg.excluded || []).slice(),
-            bias: cloneBias(cfg.bias),
-            manual: Object.assign({}, cfg.manual || {}),
-            rows: rowsFromCalc(),
+            sku: String(cfg.sku || '').trim(),
+            targetQty: Math.max(0, Math.round(Number(cfg.targetQty) || 0)),
+            days: Math.min(90, Math.max(1, Math.round(Number(cfg.days) || 7))),
+            excluded: excluded,
+            bias: bias,
+            manual: manual,
+            rows: rows,
             savedAt: Date.now()
         };
     }
@@ -8433,19 +8570,21 @@ class SafetyStockCalculator {
     // ---------------- 把設定套入正式計算器（含完整 UI 還原） ----------------
     function applyConfig(cfg) {
         cfg = cfg || {};
-        calc.ezSku = cfg.sku || '';
-        calc.ezTargetQty = Math.max(0, Number(cfg.targetQty) || 0);
+        var excluded = sanitizeExcluded(cfg.excluded || []);
+        var manual = sanitizeManual(cfg.manual || {}, excluded);
+        var b = cloneBias(cfg.bias);
+        calc.ezSku = String(cfg.sku || '').trim();
+        calc.ezTargetQty = Math.max(0, Math.round(Number(cfg.targetQty) || 0));
         calc.ezDays = Math.min(90, Math.max(1, Math.round(Number(cfg.days) || 7)));
-        calc.ezExcludedSites = new Set(cfg.excluded || []);
-        var b = cfg.bias || {};
+        calc.ezExcludedSites = new Set(excluded);
         calc.ezBias = {
-            region: new Set(b.region || []),
-            class: new Set(b.class || []),
-            type: new Set(b.type || []),
-            size: new Set(b.size || []),
-            strength: [1.4, 1.75].indexOf(Number(b.strength)) >= 0 ? Number(b.strength) : 1.4
+            region: new Set(b.region),
+            class: new Set(b.class),
+            type: new Set(b.type),
+            size: new Set(b.size),
+            strength: b.strength
         };
-        calc.ezManualOverrides = Object.assign({}, cfg.manual || {});
+        calc.ezManualOverrides = manual;
         calc.ezStatusFilter = 'all';
         calc.ezSearchText = '';
         calc.ezSortKey = null;
@@ -8476,6 +8615,8 @@ class SafetyStockCalculator {
         calc.ezSortDir = 'asc';
         var s = el('ezTableSearch');
         if (s) s.value = '';
+        var ac = el('ezAutocompleteList');
+        if (ac) ac.style.display = 'none';
         calc.ezSaveState();
         calc.ezSyncInputsToUI();
         calc.ezSyncFilterUI();
@@ -8490,9 +8631,10 @@ class SafetyStockCalculator {
     function statsOfSnap(snap) {
         var actual = 0, rf = 0, nd = 0, one = 0;
         (snap.rows || []).forEach(function (r) {
-            actual += Number(r.safetyQty) || 0;
+            var qty = Number(r.safetyQty) || 0;
+            actual += qty;
             if (r.status === 'RF') rf++; else nd++;
-            if (r.safetyQty === 1) one++;
+            if (qty === 1) one++;
         });
         return { targetTotal: targetTotalOf(snap), actual: actual, rf: rf, nd: nd, one: one };
     }
@@ -8538,9 +8680,12 @@ class SafetyStockCalculator {
     function currentDraftSnap() {
         var cfg = readCurrentConfig();
         if (!(cfg.targetQty > 0)) return null;
+        var rows = (Array.isArray(calc.ezRows) && calc.ezRows.length === calc.stores.length)
+            ? rowsFromCalc()
+            : computeRowsForConfig(cfg);
         return {
             id: '__current__', sku: cfg.sku, targetQty: cfg.targetQty, days: cfg.days,
-            excluded: cfg.excluded, bias: cfg.bias, manual: cfg.manual, rows: rowsFromCalc()
+            excluded: cfg.excluded, bias: cfg.bias, manual: cfg.manual, rows: rows
         };
     }
     function skuKey(sku) {
@@ -8577,9 +8722,26 @@ class SafetyStockCalculator {
         return list;
     }
 
-    // ---------------- 儲存 ----------------
+    // ---------------- 儲存（精簡格式 v2：只存設定參數，載入時依最新店鋪名單重算） ----------------
     function saveStored() {
-        try { localStorage.setItem(STORAGE_KEY, JSON.stringify({ v: 1, staged: state.staged })); } catch (e) {}
+        try {
+            var compact = state.staged.map(function (s) {
+                return {
+                    id: s.id,
+                    sku: s.sku,
+                    targetQty: s.targetQty,
+                    days: s.days,
+                    excluded: s.excluded,
+                    bias: s.bias,
+                    manual: s.manual,
+                    savedAt: s.savedAt
+                };
+            });
+            localStorage.setItem(STORAGE_KEY, JSON.stringify({ v: 2, staged: compact }));
+        } catch (e) {
+            console.warn('[多 SKU] 儲存暫存清單失敗', e);
+            toast('⚠️ 瀏覽器儲存空間不足或受限，暫存清單未能寫入本機記憶（重新整理頁面後可能會遺失）');
+        }
     }
     function loadStored() {
         try {
@@ -8591,45 +8753,46 @@ class SafetyStockCalculator {
     }
     function validateSnap(s) {
         if (!s || typeof s !== 'object') return null;
-        var valid = {};
-        calc.stores.forEach(function (st) { valid[st.Site] = true; });
         var q = Number(s.targetQty);
         if (!(isFinite(q) && q > 0)) return null;
-        if (!Array.isArray(s.rows) || !s.rows.length) return null;
+        var excluded = sanitizeExcluded(s.excluded);
+        var bias = cloneBias(s.bias);
+        var manual = sanitizeManual(s.manual, excluded);
         var snap = {
             id: String(s.id || uid()),
-            sku: String(s.sku || ''),
+            sku: String(s.sku || '').trim(),
             targetQty: Math.round(q),
             days: Math.min(90, Math.max(1, Math.round(Number(s.days) || 7))),
-            excluded: Array.isArray(s.excluded) ? s.excluded.filter(function (x) { return valid[x]; }) : [],
-            bias: cloneBias(s.bias),
-            manual: {},
+            excluded: excluded,
+            bias: bias,
+            manual: manual,
             rows: [],
             savedAt: Number(s.savedAt) || Date.now()
         };
-        if (s.bias && typeof s.bias === 'object') {
-            snap.bias.region = Array.isArray(s.bias.region) ? s.bias.region.filter(function (v) { return v === 'HK' || v === 'MO'; }) : [];
-            snap.bias.class = Array.isArray(s.bias.class) ? s.bias.class.filter(function (v) { return ['A', 'B', 'C', 'D'].indexOf(v) >= 0; }) : [];
-            snap.bias.type = Array.isArray(s.bias.type) ? s.bias.type.filter(function (v) { return ['T', 'M', 'L'].indexOf(v) >= 0; }) : [];
-            snap.bias.size = Array.isArray(s.bias.size) ? s.bias.size.filter(function (v) { return ['XL', 'L', 'M', 'S', 'XS'].indexOf(v) >= 0; }) : [];
-        }
-        if (s.manual && typeof s.manual === 'object') {
-            Object.keys(s.manual).forEach(function (site) {
-                if (!valid[site]) return;
-                var v = Number(s.manual[site]);
-                if (isFinite(v) && v >= 0) snap.manual[site] = Math.round(v);
-            });
-        }
-        snap.rows = s.rows.filter(function (r) { return r && valid[r.site]; }).map(function (r) {
-            return {
-                site: String(r.site), shop: String(r.shop || ''), typeLabel: String(r.typeLabel || ''),
-                storeClass: String(r.storeClass || ''), status: r.status === 'RF' ? 'RF' : 'ND',
-                region: String(r.region || ''), size: String(r.size || ''), om: String(r.om || ''),
-                safetyQty: Math.max(0, Math.round(Number(r.safetyQty) || 0)), note: String(r.note || '')
-            };
-        });
+        // 依最新店鋪名單重算 rows，確保新增／移除／更改 OM 或店名時暫存清單完全同步
+        snap.rows = computeRowsForConfig(snap);
         if (!snap.rows.length) return null;
         return snap;
+    }
+    function refreshAllStagedForStores() {
+        state.staged = state.staged.map(function (s) {
+            var excluded = sanitizeExcluded(s.excluded);
+            var manual = sanitizeManual(s.manual, excluded);
+            var bias = cloneBias(s.bias);
+            return Object.assign({}, s, {
+                excluded: excluded,
+                manual: manual,
+                bias: bias,
+                rows: computeRowsForConfig({
+                    targetQty: s.targetQty,
+                    days: s.days,
+                    excluded: excluded,
+                    bias: bias,
+                    manual: manual
+                })
+            });
+        });
+        saveStored();
     }
 
     // ---------------- 動作 ----------------
@@ -8638,7 +8801,15 @@ class SafetyStockCalculator {
         return -1;
     }
 
+    function commitManualInputFocus() {
+        var active = document.activeElement;
+        if (active && active.classList && active.classList.contains('ez-qty-input')) {
+            try { active.blur(); } catch (e) {}
+        }
+    }
+
     function onAddOrUpdate() {
+        commitManualInputFocus();
         var cfg = readCurrentConfig();
         if (!cfg.sku) {
             toast('⚠️ 請先輸入 SKU 編號（暫存清單靠佢識別）');
@@ -8656,13 +8827,7 @@ class SafetyStockCalculator {
         if (state.editingId) {
             var i = findIdx(state.editingId);
             if (i >= 0) {
-                var dupOther = -1;
-                for (var j = 0; j < state.staged.length; j++) {
-                    if (j !== i && state.staged[j].sku && state.staged[j].sku.toLowerCase() === cfg.sku.toLowerCase()) {
-                        dupOther = j;
-                        break;
-                    }
-                }
+                var dupOther = findDuplicateSkuIndex(cfg.sku, i);
                 if (dupOther >= 0) {
                     toast('⚠️ SKU ' + cfg.sku + ' 已存在於暫存 #' + (dupOther + 1) + '，請改用不同 SKU 或先刪除重複項目');
                     var dupSkuEl = el('ezSkuInput');
@@ -8675,10 +8840,7 @@ class SafetyStockCalculator {
             }
             state.editingId = null;
         } else {
-            var dup = -1;
-            for (var k = 0; k < state.staged.length; k++) {
-                if (state.staged[k].sku && state.staged[k].sku.toLowerCase() === cfg.sku.toLowerCase()) { dup = k; break; }
-            }
+            var dup = findDuplicateSkuIndex(cfg.sku, -1);
             if (dup >= 0) {
                 snap.id = state.staged[dup].id;
                 state.staged[dup] = snap;
@@ -8688,9 +8850,45 @@ class SafetyStockCalculator {
                 toast('✅ 已加入暫存清單（第 ' + state.staged.length + ' 個 SKU）；表單已清空，可繼續輸入下一個 SKU');
             }
         }
+        _lastUndo = null;
         clearCurrentFormKeepSettings();
         saveStored();
         renderPanel();
+        var f = el('ezSkuInput');
+        if (f) f.focus();
+    }
+
+    /** 編輯模式中把目前表單另存為新暫存（保留原暫存不被覆蓋） */
+    function onSaveAsNew() {
+        commitManualInputFocus();
+        var cfg = readCurrentConfig();
+        if (!cfg.sku) {
+            toast('⚠️ 請先輸入新的 SKU 編號');
+            var skuEl = el('ezSkuInput');
+            if (skuEl) skuEl.focus();
+            return;
+        }
+        if (!(cfg.targetQty > 0)) {
+            toast('⚠️ 請先輸入大於 0 的 Target Qty（月銷售目標）');
+            var qtyEl = el('ezTargetQty');
+            if (qtyEl) qtyEl.focus();
+            return;
+        }
+        var dup = findDuplicateSkuIndex(cfg.sku, -1);
+        if (dup >= 0) {
+            toast('⚠️ SKU ' + cfg.sku + ' 已存在於暫存 #' + (dup + 1) + '，請輸入不同的新 SKU 編號');
+            var dupSkuEl = el('ezSkuInput');
+            if (dupSkuEl) dupSkuEl.focus();
+            return;
+        }
+        var snap = snapshotFromCalc(cfg);
+        state.staged.push(snap);
+        state.editingId = null;
+        _lastUndo = null;
+        clearCurrentFormKeepSettings();
+        saveStored();
+        renderPanel();
+        toast('✅ 已另存為新暫存（第 ' + state.staged.length + ' 個 SKU：' + snap.sku + '），原暫存保持不變');
         var f = el('ezSkuInput');
         if (f) f.focus();
     }
@@ -8699,21 +8897,22 @@ class SafetyStockCalculator {
         var i = findIdx(id);
         if (i < 0) return;
         var snap = state.staged[i];
+        var wasSame = state.editingId === snap.id;
         state.editingId = snap.id;
         applyConfig(snap);
-        saveStored();
         renderPanel();
         try {
             var wrap = document.querySelector('#tab-easy .ez-wrapper');
             if (wrap) wrap.scrollIntoView({ behavior: 'smooth', block: 'start' });
         } catch (e) {}
-        toast('📂 已載入暫存 #' + (i + 1) + '（SKU ' + snap.sku + '）— 不派店舖／配貨偏重／手動改值已還原；改完撳「💾 更新暫存」');
+        toast(wasSame
+            ? '↺ 已還原暫存 #' + (i + 1) + '（SKU ' + snap.sku + '）為已儲存的數值'
+            : '📂 已載入暫存 #' + (i + 1) + '（SKU ' + snap.sku + '）— 不派店舖／配貨偏重／手動改值已還原；改完撳「💾 更新暫存」');
     }
 
     function onCancelEdit() {
         if (!state.editingId) return;
         state.editingId = null;
-        saveStored();
         renderPanel();
         toast('✖ 已取消編輯（表單數值保留，可繼續修改或再加入暫存）');
     }
@@ -8722,11 +8921,16 @@ class SafetyStockCalculator {
         var i = findIdx(id);
         if (i < 0) return;
         var sku = state.staged[i].sku;
+        _lastUndo = {
+            staged: state.staged.map(cloneSnap),
+            editingId: state.editingId,
+            label: '已刪除 SKU ' + sku
+        };
         state.staged.splice(i, 1);
         if (state.editingId === id) state.editingId = null;
         saveStored();
         renderPanel();
-        toast('🗑 已刪除暫存 SKU ' + sku);
+        toast('🗑 已刪除暫存 SKU ' + sku + '（可於面板按「↩ 復原」）');
     }
 
     function onMove(id, dir) {
@@ -8742,11 +8946,34 @@ class SafetyStockCalculator {
     }
 
     function onClear() {
+        if (state.staged.length > 0) {
+            _lastUndo = {
+                staged: state.staged.map(cloneSnap),
+                editingId: state.editingId,
+                label: '已清空 ' + state.staged.length + ' 個暫存 SKU'
+            };
+        }
         state.staged = [];
         state.editingId = null;
         saveStored();
         renderPanel();
-        toast('🧹 已清空暫存清單（表單唔受影響）');
+        toast('🧹 已清空暫存清單（表單唔受影響；可按「↩ 復原」）');
+    }
+
+    function onUndo() {
+        if (!_lastUndo) return;
+        state.staged = _lastUndo.staged.map(cloneSnap);
+        state.editingId = (_lastUndo.editingId && findIdx(_lastUndo.editingId) >= 0) ? _lastUndo.editingId : null;
+        var label = _lastUndo.label;
+        _lastUndo = null;
+        saveStored();
+        renderPanel();
+        toast('↩ 已復原暫存清單（' + label + '）');
+    }
+
+    function onDismissUndo() {
+        _lastUndo = null;
+        renderPanel();
     }
 
     // ---------------- 示範資料 ----------------
@@ -8771,8 +8998,7 @@ class SafetyStockCalculator {
             }
         ];
         return cfgs.map(function (cfg) {
-            applyConfig(cfg);
-            var snap = snapshotFromCalc(cfg);
+            var snap = snapshotFromCalc(cfg, true);
             snap.id = 'seed_' + cfg.sku;
             return snap;
         });
@@ -8786,11 +9012,10 @@ class SafetyStockCalculator {
         var before = readCurrentConfig();
         state.staged = buildSampleSnapshots();
         state.editingId = null;
-        // 只在表單空白時才填入示範 SKU；已有輸入則原樣還原，避免覆蓋用家資料
+        _lastUndo = null;
+        // 只在表單空白時才填入示範 SKU；已有輸入則原樣保留（完全不改動篩選／排序／表單）
         if (!before.sku && !(before.targetQty > 0)) {
             applyConfig(SAMPLE_FORM_CFG);
-        } else {
-            applyConfig(before);
         }
         saveStored();
         renderPanel();
@@ -8798,6 +9023,15 @@ class SafetyStockCalculator {
     }
 
     // ---------------- 複製全部 SKU 剪貼欄 ----------------
+    function copyTextWithFeedback(text, okMsg) {
+        var onOk = function () { toast(okMsg); };
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(text).then(onOk).catch(function () { calc.ezFallbackCopy(text, onOk); });
+        } else {
+            calc.ezFallbackCopy(text, onOk);
+        }
+    }
+
     function onCopyAll() {
         var drafts = getExportDrafts();
         var lines = [];
@@ -8807,15 +9041,27 @@ class SafetyStockCalculator {
             });
         });
         if (!lines.length) { toast('目前未有 RF 店舖可複製，請先輸入 Target Qty。'); return; }
-        var text = lines.join('\n');
-        var onOk = function () {
-            toast('📋 已複製 ' + fmt(lines.length) + ' 行（' + drafts.length + ' 個 SKU：SKU／Site Code／Safety Qty）');
-        };
-        if (navigator.clipboard && navigator.clipboard.writeText) {
-            navigator.clipboard.writeText(text).then(onOk).catch(function () { calc.ezFallbackCopy(text, onOk); });
-        } else {
-            calc.ezFallbackCopy(text, onOk);
-        }
+        copyTextWithFeedback(
+            lines.join('\n'),
+            '📋 已複製 ' + fmt(lines.length) + ' 行（' + drafts.length + ' 個 SKU：SKU／Site Code／Safety Qty）'
+        );
+    }
+
+    function onCopyAllFirstAlloc() {
+        if (!faEnabled()) { toast('請先開啟「首次派貨模式」。'); return; }
+        var drafts = getExportDrafts();
+        var lines = [];
+        drafts.forEach(function (d) {
+            d.snap.rows.forEach(function (r) {
+                var q = faQty(r.safetyQty);
+                if (q > 0) lines.push((d.snap.sku || '') + '\t' + r.site + '\t' + q);
+            });
+        });
+        if (!lines.length) { toast('目前未有首次派貨數量大於 0 的店舖可複製。'); return; }
+        copyTextWithFeedback(
+            lines.join('\n'),
+            '📋 已複製 ' + fmt(lines.length) + ' 行首次派貨（' + drafts.length + ' 個 SKU：SKU／Site Code／首次派貨 Qty ' + faPct() + '%）'
+        );
     }
 
     // ---------------- 多 SKU Excel ----------------
@@ -8841,33 +9087,34 @@ class SafetyStockCalculator {
         sheets.push({
             name: 'Safety Stock 剪貼清單',
             aoa: [mainHeader].concat(mainRows),
-            cols: (faOn ? [16, 11, 12, 14, 16, 11, 8, 9, 7, 7, 10, 42] : [16, 11, 12, 16, 11, 8, 9, 7, 7, 10, 18]).map(function (w) { return { wch: w }; })
+            cols: (faOn ? [16, 11, 12, 14, 16, 11, 8, 9, 7, 7, 10, 42] : [16, 11, 12, 16, 11, 8, 9, 7, 7, 10, 24]).map(function (w) { return { wch: w }; })
         });
 
         // ② SKU 摘要（新增）
         var sumHeader = ['#', 'SKU', '月銷售目標 (Target Qty)', 'Safety Stock 日數', '目標總 Safety', '實際總 Safety'];
         if (faOn) sumHeader.push('首次派貨總數');
         sumHeader.push('不派店舖', '配貨偏重設定', '手動改值店數', 'RF 店舖數', 'ND 店舖數', 'Safety = 1 店舖數', '來源');
-        var tot = { qty: 0, target: 0, actual: 0, fa: 0, rf: 0, nd: 0, one: 0 };
+        var tot = { qty: 0, target: 0, actual: 0, fa: 0, manual: 0, rf: 0, nd: 0, one: 0 };
         var sumRows = drafts.map(function (d, i) {
             var s = d.snap, st = d.stats;
             var faTotal = faTotalOfSnap(s);
+            var manualCnt = Object.keys(s.manual || {}).length || 0;
             var row = [i + 1, s.sku || '（未填 SKU）', s.targetQty, s.days + ' 日', st.targetTotal, st.actual];
             if (faOn) row.push(faTotal);
             row.push(
                 s.excluded.length ? ('不派 ' + s.excluded.length + ' 間（' + s.excluded.slice().sort().join(', ') + '）') : ('全派 ' + calc.stores.length + ' 間'),
                 biasText(s.bias),
-                Object.keys(s.manual || {}).length || 0,
+                manualCnt,
                 st.rf, st.nd, st.one,
                 d.source === 'current' ? '當前表單（匯出時自動納入）' : '已暫存'
             );
             tot.qty += s.targetQty; tot.target += st.targetTotal; tot.actual += st.actual;
-            tot.fa += faTotal; tot.rf += st.rf; tot.nd += st.nd; tot.one += st.one;
+            tot.fa += faTotal; tot.manual += manualCnt; tot.rf += st.rf; tot.nd += st.nd; tot.one += st.one;
             return row;
         });
         var sumTotal = ['合計', '共 ' + drafts.length + ' 個 SKU', tot.qty, '', tot.target, tot.actual];
         if (faOn) sumTotal.push(tot.fa);
-        sumTotal.push('', '', '', tot.rf, tot.nd, tot.one, '');
+        sumTotal.push('', '', tot.manual, tot.rf, tot.nd, tot.one, '');
         var summaryAoa = [
             ['New SKU Safety Stock — 多 SKU 計算摘要'],
             ['⚠️ 重要提示：此工具僅協助計算，並非直接申請！Buyer 更改 Safety Stock 必須於 X:/to RP team 填寫並提交申請表。' + (getOmConsultReminderText() ? '  ' + getOmConsultReminderText() : '')],
@@ -8895,8 +9142,6 @@ class SafetyStockCalculator {
         drafts.forEach(function (d, di) {
             d.snap.rows.forEach(function (r) {
                 var om = String(r.om || '').trim() || '未分配';
-                // 舊暫存或店鋪名單更新後可能出現現時店鋪清單沒有的 OM：
-                // 自動補上該 OM 欄位，不可略過，否則 OM 彙總合計會少於剪貼清單總數
                 if (omIdx[om] === undefined) {
                     omIdx[om] = omData.length;
                     omData.push({ om: om, per: drafts.map(function () { return 0; }), total: 0 });
@@ -8956,14 +9201,14 @@ class SafetyStockCalculator {
         var header = ['SKU', 'Site Code', 'Safety Qty'];
         if (faOn) header.push('首次派貨 Qty');
         header.push('店舖名稱', '類別', 'Class', 'RF/ND', '區域', '面積', 'OM', '備註');
-        var esc = function (v) { return '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"'; };
-        var lines = [header.map(esc).join(',')];
+        var csvEsc = function (v) { return '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"'; };
+        var lines = [header.map(csvEsc).join(',')];
         drafts.forEach(function (d) {
             d.snap.rows.forEach(function (r) {
                 var row = [d.snap.sku || '', r.site, r.safetyQty];
                 if (faOn) row.push(faQty(r.safetyQty));
                 row.push(r.shop, r.typeLabel, r.storeClass, r.status, r.region, r.size, r.om, r.note || '');
-                lines.push(row.map(esc).join(','));
+                lines.push(row.map(csvEsc).join(','));
             });
         });
         var csv = '\uFEFF' + lines.join('\r\n');
@@ -8983,16 +9228,22 @@ class SafetyStockCalculator {
             exportMultiCsvFallback(drafts);
             return;
         }
-        var wb = XLSX.utils.book_new();
-        buildSheets(drafts).forEach(function (sh) {
-            var ws = XLSX.utils.aoa_to_sheet(sh.aoa);
-            if (sh.cols) ws['!cols'] = sh.cols;
-            XLSX.utils.book_append_sheet(wb, ws, sh.name);
-        });
-        var faOn = faEnabled();
-        var fileName = 'SafetyStock_MultiSKU_' + drafts.length + 'SKU_' + (faOn ? 'FirstAlloc' + faPct() + '_' : '') + dateStr() + '.xlsx';
-        XLSX.writeFile(wb, fileName);
-        toast('✅ 已匯出多 SKU Excel：' + fileName + '（' + drafts.length + ' 個 SKU）');
+        try {
+            var wb = XLSX.utils.book_new();
+            buildSheets(drafts).forEach(function (sh) {
+                var ws = XLSX.utils.aoa_to_sheet(sh.aoa);
+                if (sh.cols) ws['!cols'] = sh.cols;
+                XLSX.utils.book_append_sheet(wb, ws, sh.name);
+            });
+            var faOn = faEnabled();
+            var fileName = 'SafetyStock_MultiSKU_' + drafts.length + 'SKU_' + (faOn ? 'FirstAlloc' + faPct() + '_' : '') + dateStr() + '.xlsx';
+            XLSX.writeFile(wb, fileName);
+            toast('✅ 已匯出多 SKU Excel：' + fileName + '（' + drafts.length + ' 個 SKU）');
+        } catch (err) {
+            console.error('[多 SKU] Excel 匯出失敗', err);
+            toast('⚠️ Excel 產生失敗（' + (err && err.message ? err.message : '未知錯誤') + '），已改用 CSV 匯出');
+            exportMultiCsvFallback(drafts);
+        }
     }
 
     function onExport() {
@@ -9033,17 +9284,33 @@ class SafetyStockCalculator {
             state.editingId = null;
             editingIdx = -1;
         }
-        // 當前表單 SKU 與暫存重複（排除正在編輯的那一筆）：getExportDrafts 不會把它重複納入匯出
         var curCfg = readCurrentConfig();
         var dupStagedIdx = (curCfg.sku && curCfg.targetQty > 0)
             ? findDuplicateSkuIndex(curCfg.sku, editingIdx)
             : -1;
+        var editingEmptyQty = editingIdx >= 0 && !(curCfg.targetQty > 0);
+        var editingSkuChanged = editingIdx >= 0 && curCfg.sku && skuKey(curCfg.sku) !== skuKey(state.staged[editingIdx].sku);
 
-        var t = { qty: 0, target: 0, actual: 0, fa: 0, rf: 0, nd: 0 };
+        // 表格合計（只計已暫存 N 筆）
+        var tStaged = { qty: 0, target: 0, actual: 0, fa: 0, rf: 0, nd: 0, one: 0 };
         stagedDrafts.forEach(function (d) {
             var s = d.stats, sn = d.snap;
-            t.qty += sn.targetQty; t.target += s.targetTotal; t.actual += s.actual;
-            t.rf += s.rf; t.nd += s.nd; t.fa += faTotalOfSnap(sn);
+            tStaged.qty += sn.targetQty; tStaged.target += s.targetTotal; tStaged.actual += s.actual;
+            tStaged.rf += s.rf; tStaged.nd += s.nd; tStaged.one += s.one; tStaged.fa += faTotalOfSnap(sn);
+        });
+
+        // 上方摘要 pills 合計（與即將匯出的 drafts 完全一致：含當前表單）
+        var tExport = { qty: 0, target: 0, actual: 0, fa: 0, rf: 0, nd: 0, one: 0, faRows: 0 };
+        drafts.forEach(function (d) {
+            var s = d.stats, sn = d.snap;
+            tExport.qty += sn.targetQty; tExport.target += s.targetTotal; tExport.actual += s.actual;
+            tExport.rf += s.rf; tExport.nd += s.nd; tExport.one += s.one;
+            if (faOn) {
+                sn.rows.forEach(function (r) {
+                    var q = faQty(r.safetyQty);
+                    if (q > 0) { tExport.fa += q; tExport.faRows++; }
+                });
+            }
         });
 
         var h = '';
@@ -9064,9 +9331,27 @@ class SafetyStockCalculator {
                 : '') +
         '</div>';
 
+        if (_lastUndo) {
+            h += '<div class="em-undo-banner">' +
+                '<span>🕘 ' + esc(_lastUndo.label) + '</span>' +
+                '<div class="em-undo-actions">' +
+                    '<button type="button" class="btn btn-secondary btn-sm" data-em-act="undo">↩ 復原</button>' +
+                    '<button type="button" class="em-link-btn" data-em-act="dismiss-undo">關閉</button>' +
+                '</div>' +
+            '</div>';
+        }
+
         if (editingIdx >= 0) {
+            var origSku = state.staged[editingIdx].sku;
+            var skuLabel = editingSkuChanged
+                ? esc(origSku) + ' → ' + esc(curCfg.sku)
+                : esc(origSku);
             h += '<div class="em-editing-banner">' +
-                '<span>✏️ 正在編輯暫存 <strong>#' + (editingIdx + 1) + ' · SKU ' + esc(state.staged[editingIdx].sku) + '</strong> — 上面步驟 1–4 已還原呢個 SKU 嘅「不派店舖／配貨偏重／手動改值」；改完後撳上方「💾 更新暫存 #' + (editingIdx + 1) + '」或 <button type="button" class="em-link-btn" data-em-act="cancel-edit">取消編輯</button></span>' +
+                '<span>✏️ 正在編輯暫存 <strong>#' + (editingIdx + 1) + ' · SKU ' + skuLabel + '</strong> — 上面步驟 1–4 已還原呢個 SKU 嘅「不派店舖／配貨偏重／手動改值」；改完後撳上方「💾 更新暫存 #' + (editingIdx + 1) + '」' +
+                (editingSkuChanged && dupStagedIdx < 0 && curCfg.targetQty > 0
+                    ? '、或 <button type="button" class="em-link-btn" data-em-act="save-as-new">➕ 另存為新暫存</button>'
+                    : '') +
+                ' 或 <button type="button" class="em-link-btn" data-em-act="cancel-edit">取消編輯</button></span>' +
             '</div>';
         }
 
@@ -9074,9 +9359,11 @@ class SafetyStockCalculator {
         h += '<span class="em-pill">🗂 已暫存 ' + n + ' 個 SKU</span>';
         if (cur) h += '<span class="em-pill em-pill-amber">✏️ 當前表單 1 個（未暫存，匯出時自動納入）</span>';
         else if (dupStagedIdx >= 0) h += '<span class="em-pill em-pill-amber" title="同一 SKU 只保留一筆；請按上方『覆蓋更新暫存』或改 SKU">⚠️ 當前表單 SKU 與暫存 #' + (dupStagedIdx + 1) + ' 重複，未計入匯出</span>';
-        h += '<span class="em-pill em-pill-gray">月銷目標合計 ' + fmt(t.qty) + ' 件</span>';
-        h += '<span class="em-pill em-pill-green">Safety 合計 ' + fmt(t.actual) + ' 件（目標 ' + fmt(t.target) + '）</span>';
-        if (faOn) h += '<span class="em-pill em-pill-amber">🚚 首次派貨合計 ' + fmt(t.fa) + ' 件（' + pct + '%）</span>';
+        else if (editingEmptyQty) h += '<span class="em-pill em-pill-amber">⚠️ 編輯中暫存 #' + (editingIdx + 1) + ' 的 Target Qty 為空，匯出將沿用原本已存數值</span>';
+        h += '<span class="em-pill em-pill-gray">月銷目標合計 ' + fmt(tExport.qty) + ' 件</span>';
+        h += '<span class="em-pill em-pill-green">Safety 合計 ' + fmt(tExport.actual) + ' 件（目標 ' + fmt(tExport.target) + '）</span>';
+        if (tExport.one > 0) h += '<span class="em-pill em-pill-amber" title="SAP 自動補貨不建議設定 1 件 Safety，可點「載入」調整">⚠️ Safety=1 共 ' + fmt(tExport.one) + ' 店</span>';
+        if (faOn) h += '<span class="em-pill em-pill-amber">🚚 首次派貨合計 ' + fmt(tExport.fa) + ' 件（' + pct + '%）</span>';
         h += '</div>';
 
         if (n === 0) {
@@ -9091,7 +9378,7 @@ class SafetyStockCalculator {
                 '<th class="em-c" style="width:34px">#</th><th>SKU 編號</th><th class="em-r">Target Qty</th><th class="em-c">日數</th>' +
                 '<th>不派店舖</th><th>配貨偏重</th><th class="em-c">手動改</th>' +
                 '<th class="em-r">目標總 Safety</th><th class="em-r">實際總 Safety</th>' + (faOn ? '<th class="em-r">首次派貨</th>' : '') +
-                '<th class="em-r">RF</th><th class="em-r">ND</th><th class="em-c" style="width:164px">操作</th>' +
+                '<th class="em-r">RF</th><th class="em-r">ND</th><th class="em-c" style="width:168px">操作</th>' +
                 '</tr></thead><tbody>';
             stagedDrafts.forEach(function (d, i) {
                 var c = d.snap, s = d.stats;
@@ -9100,7 +9387,10 @@ class SafetyStockCalculator {
                 var faTotal = faTotalOfSnap(c);
                 h += '<tr class="' + (isEd ? 'em-row-editing' : '') + '">' +
                     '<td class="em-c em-muted">' + (i + 1) + '</td>' +
-                    '<td class="em-mono em-strong">' + esc(c.sku) + (isEd ? '<span class="em-edit-flag">編輯中</span>' : '') + '</td>' +
+                    '<td class="em-mono em-strong">' + esc(c.sku) +
+                        (isEd ? '<span class="em-edit-flag">編輯中</span>' : '') +
+                        (s.one > 0 ? '<span class="em-one-flag" title="有 ' + s.one + ' 間店舖 Safety Qty = 1（不建議），可點「載入」調整">⚠️ ' + s.one + '店=1</span>' : '') +
+                    '</td>' +
                     '<td class="em-r">' + fmt(c.targetQty) + '</td>' +
                     '<td class="em-c"><span class="em-day">' + c.days + ' 日</span></td>' +
                     '<td class="em-small"><span class="em-tag' + (c.excluded.length ? ' em-tag-warn' : '') + '" title="' + esc(excludedTitle(c.excluded)) + '">' + esc(excludedText(c.excluded)) + '</span></td>' +
@@ -9114,16 +9404,16 @@ class SafetyStockCalculator {
                     '<td class="em-c em-actions">' +
                         '<button type="button" class="em-icon-btn" data-em-act="up" data-id="' + esc(c.id) + '" title="上移（提早匯出）"' + (i === 0 ? ' disabled' : '') + '>↑</button>' +
                         '<button type="button" class="em-icon-btn" data-em-act="down" data-id="' + esc(c.id) + '" title="下移（延後匯出）"' + (i === n - 1 ? ' disabled' : '') + '>↓</button>' +
-                        '<button type="button" class="em-icon-btn em-text" data-em-act="load" data-id="' + esc(c.id) + '" title="把呢個 SKU 嘅全部設定載入上方表單（步驟 1–4）修改">載入</button>' +
+                        '<button type="button" class="em-icon-btn em-text" data-em-act="load" data-id="' + esc(c.id) + '" title="' + (isEd ? '放棄未儲存修改，還原為已存設定' : '把呢個 SKU 嘅全部設定載入上方表單（步驟 1–4）修改') + '">' + (isEd ? '還原' : '載入') + '</button>' +
                         '<button type="button" class="em-icon-btn em-text em-danger" data-em-act="del" data-id="' + esc(c.id) + '" title="刪除此暫存">刪除</button>' +
                     '</td></tr>';
             });
             h += '</tbody><tfoot><tr>' +
                 '<td></td><td>合計（' + n + ' 個 SKU）</td>' +
-                '<td class="em-r">' + fmt(t.qty) + '</td><td></td><td></td><td></td><td></td>' +
-                '<td class="em-r">' + fmt(t.target) + '</td><td class="em-r">' + fmt(t.actual) + '</td>' +
-                (faOn ? '<td class="em-r">' + fmt(t.fa) + '</td>' : '') +
-                '<td class="em-r">' + fmt(t.rf) + '</td><td class="em-r">' + fmt(t.nd) + '</td><td></td>' +
+                '<td class="em-r">' + fmt(tStaged.qty) + '</td><td></td><td></td><td></td><td></td>' +
+                '<td class="em-r">' + fmt(tStaged.target) + '</td><td class="em-r">' + fmt(tStaged.actual) + '</td>' +
+                (faOn ? '<td class="em-r">' + fmt(tStaged.fa) + '</td>' : '') +
+                '<td class="em-r">' + fmt(tStaged.rf) + '</td><td class="em-r">' + fmt(tStaged.nd) + '</td><td></td>' +
             '</tr></tfoot></table></div>';
         }
 
@@ -9137,6 +9427,9 @@ class SafetyStockCalculator {
                     : '📊 一次過匯出 Excel（未有 SKU）') +
             '</button>' +
             '<button type="button" class="btn btn-info" data-em-act="copy"' + (totalRf === 0 ? ' disabled' : '') + '>📋 複製全部 SKU 剪貼欄（' + total + ' SKU・' + fmt(totalRf) + ' 行 RF）</button>' +
+            (faOn
+                ? '<button type="button" class="btn btn-warning" data-em-act="copy-fa"' + (tExport.faRows === 0 ? ' disabled' : '') + '>📋 複製全部首次派貨（' + total + ' SKU・' + fmt(tExport.faRows) + ' 行）</button>'
+                : '') +
             '<span class="em-export-note">' + (total > 0
                 ? '會匯出 <strong>' + total + '</strong> 個 SKU、合共 <strong>' + fmt(totalRows) + '</strong> 行店舖列；工作表：<strong>Safety Stock 剪貼清單</strong>（沿用單 SKU 欄位順序）＋ <strong>SKU 摘要</strong>＋ <strong>OM彙總</strong>' + (faOn ? '＋ <strong>首次派貨</strong>' : '') + '。匯出前會先彈出跟單 SKU 一樣嘅合規提示。'
                 : '先輸入 SKU 及 Target Qty，或加入暫存清單，才可匯出。') +
@@ -9150,9 +9443,15 @@ class SafetyStockCalculator {
         var cancelBtn = el('emCancelEditBtn');
         if (addBtn) {
             if (editingIdx >= 0) {
-                addBtn.textContent = '💾 更新暫存 #' + (editingIdx + 1);
-                addBtn.classList.add('em-add-update');
-                addBtn.title = '用現有表單內容（連同不派店舖／偏重／手動改值）覆蓋暫存 #' + (editingIdx + 1);
+                if (dupStagedIdx >= 0) {
+                    addBtn.textContent = '⚠️ SKU 與暫存 #' + (dupStagedIdx + 1) + ' 重複';
+                    addBtn.classList.add('em-add-update');
+                    addBtn.title = '此 SKU 已存在於暫存 #' + (dupStagedIdx + 1) + '，請改用不同 SKU 或先刪除重複項目';
+                } else {
+                    addBtn.textContent = '💾 更新暫存 #' + (editingIdx + 1);
+                    addBtn.classList.add('em-add-update');
+                    addBtn.title = '用現有表單內容（連同不派店舖／偏重／手動改值）覆蓋暫存 #' + (editingIdx + 1);
+                }
             } else if (dupStagedIdx >= 0) {
                 addBtn.textContent = '♻️ 覆蓋更新暫存 #' + (dupStagedIdx + 1);
                 addBtn.classList.add('em-add-update');
@@ -9172,7 +9471,7 @@ class SafetyStockCalculator {
         if (panel) {
             panel.addEventListener('click', function (e) {
                 var btn = e.target.closest('[data-em-act]');
-                if (!btn) return;
+                if (!btn || btn.disabled) return;
                 var act = btn.dataset.emAct;
                 var id = btn.dataset.id;
                 if (act === 'up') onMove(id, -1);
@@ -9181,9 +9480,13 @@ class SafetyStockCalculator {
                 else if (act === 'del') onDelete(id);
                 else if (act === 'samples') onLoadSamples();
                 else if (act === 'clear') onClear();
+                else if (act === 'undo') onUndo();
+                else if (act === 'dismiss-undo') onDismissUndo();
+                else if (act === 'save-as-new') onSaveAsNew();
                 else if (act === 'cancel-edit') onCancelEdit();
                 else if (act === 'export') onExport();
                 else if (act === 'copy') onCopyAll();
+                else if (act === 'copy-fa') onCopyAllFirstAlloc();
             });
         }
         var addBtn = el('emAddBtn');
@@ -9221,6 +9524,7 @@ class SafetyStockCalculator {
         calc._onStoresUpdated = function () {
             storeMap = {};
             calc.stores.forEach(function (s) { storeMap[s.Site] = s; });
+            refreshAllStagedForStores();
             schedulePanelRender();
         };
 

@@ -6073,6 +6073,31 @@ td.total-highlight {
     border-color: #7a5a16;
     color: #fde68a;
 }
+.em-undo-banner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin-bottom: 10px;
+    padding: 7px 12px;
+    border-radius: 9px;
+    background: #f1f5f9;
+    border: 1px solid #cbd5e1;
+    color: #334155;
+    font-size: 0.8rem;
+    font-weight: 600;
+}
+.em-undo-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+}
+[data-theme="dark"] .em-undo-banner {
+    background: var(--dk-bg-raised, #22252b);
+    border-color: var(--dk-border, #414958);
+    color: var(--dk-text, #c3cedf);
+}
 .em-link-btn {
     appearance: none;
     border: none;
@@ -6185,6 +6210,24 @@ td.total-highlight {
     font-weight: 800;
     vertical-align: 1px;
     font-family: var(--font-sans, sans-serif);
+}
+.em-one-flag {
+    display: inline-block;
+    margin-left: 6px;
+    padding: 0 6px;
+    border-radius: 5px;
+    background: #fef2f2;
+    border: 1px solid #fecaca;
+    color: #b91c1c;
+    font-size: 0.66rem;
+    font-weight: 700;
+    vertical-align: 1px;
+    font-family: var(--font-sans, sans-serif);
+}
+[data-theme="dark"] .em-one-flag {
+    background: rgba(248, 113, 113, 0.16);
+    border-color: rgba(248, 113, 113, 0.42);
+    color: #fca5a5;
 }
 .em-tag {
     display: inline-block;
